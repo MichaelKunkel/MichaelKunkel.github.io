@@ -41,9 +41,54 @@ function initViewer(root) {
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
-    controls.autoRotate = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const canSpin = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    controls.autoRotate = canSpin;
     controls.autoRotateSpeed = 1.2;
-    controls.addEventListener('start', () => { controls.autoRotate = false; });
+
+    // After the visitor stops interacting, glide back to the home view and resume spinning.
+    const IDLE_MS = 5000;
+    const RETURN_MS = 1400;
+    const home = { position: new THREE.Vector3(), target: new THREE.Vector3() };
+    let idleTimer = null;
+    let returning = null;
+
+    function startReturn() {
+        const offset = camera.position.clone().sub(controls.target);
+        returning = {
+            t0: performance.now(),
+            fromTarget: controls.target.clone(),
+            fromDir: offset.clone().normalize(),
+            fromDist: offset.length(),
+            toDir: home.position.clone().sub(home.target).normalize(),
+            toDist: home.position.distanceTo(home.target),
+        };
+    }
+
+    function stepReturn(now) {
+        const r = returning;
+        const k = Math.min((now - r.t0) / RETURN_MS, 1);
+        const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+        controls.target.lerpVectors(r.fromTarget, home.target, e);
+        const dir = r.fromDir.clone().lerp(r.toDir, e);
+        if (dir.lengthSq() < 1e-6) dir.copy(r.toDir);
+        dir.normalize();
+        const dist = THREE.MathUtils.lerp(r.fromDist, r.toDist, e);
+        camera.position.copy(controls.target).addScaledVector(dir, dist);
+        if (k === 1) {
+            returning = null;
+            controls.autoRotate = canSpin;
+        }
+    }
+
+    controls.addEventListener('start', () => {
+        controls.autoRotate = false;
+        returning = null;
+        clearTimeout(idleTimer);
+    });
+    controls.addEventListener('end', () => {
+        clearTimeout(idleTimer);
+        idleTimer = setTimeout(startReturn, IDLE_MS);
+    });
 
     const meshes = {};
     let current = 'both';
@@ -69,6 +114,9 @@ function initViewer(root) {
         const dir = new THREE.Vector3(1, 0.75, 1.1).normalize();
         controls.target.copy(center);
         camera.position.copy(center).addScaledVector(dir, dist);
+        home.position.copy(camera.position);
+        home.target.copy(center);
+        returning = null;
         camera.near = dist / 100;
         camera.far = dist * 10;
         camera.updateProjectionMatrix();
@@ -121,7 +169,8 @@ function initViewer(root) {
 
     new ResizeObserver(() => { resize(); }).observe(stage);
 
-    renderer.setAnimationLoop(() => {
+    renderer.setAnimationLoop((now) => {
+        if (returning) stepReturn(now);
         controls.update();
         renderer.render(scene, camera);
     });
