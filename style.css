@@ -344,9 +344,7 @@ nav a:hover {
     aspect-ratio: 9/10; 
     
     object-fit: cover; 
-    object-position: 30% center;
-    
-    object-position: top;
+    object-position: 42% center;
     margin-top: 90px; 
 }
 
