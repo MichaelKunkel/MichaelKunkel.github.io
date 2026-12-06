@@ -27,7 +27,6 @@ body.theme-grid {
         linear-gradient(var(--grid-line) 1px, transparent 1px),
         linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
     background-size: 26px 26px;
-    background-attachment: fixed;
     position: relative;
 }
 
@@ -204,9 +203,15 @@ body.theme-grid::before {
     color: #1a1a1a;
 }
 
-.placeholder-text {
+.title-meta {
     color: var(--muted-text);
-    font-style: italic;
+    font-weight: 500;
+}
+
+.project-text .tools {
+    text-align: left;
+    font-size: 16px;
+    color: var(--muted-text);
 }
 
 .project-text h3 {
