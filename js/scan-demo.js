@@ -97,6 +97,20 @@ function initScan(root) {
     controls.target.set(0, 4, -48);
     controls.update();
 
+    // Slow turn around the scene; pauses while the visitor drags or zooms and resumes after a few seconds
+    const IDLE_MS = 5000;
+    let idleTimer = null;
+    controls.autoRotate = !reduceMotion;
+    controls.autoRotateSpeed = 0.6;
+    controls.addEventListener('start', () => {
+        controls.autoRotate = false;
+        clearTimeout(idleTimer);
+    });
+    controls.addEventListener('end', () => {
+        clearTimeout(idleTimer);
+        if (!reduceMotion) idleTimer = setTimeout(() => { controls.autoRotate = true; }, IDLE_MS);
+    });
+
     const data = buildScene();
     const seen = new Float32Array(data.count).fill(reduceMotion ? 1 : 0);
     const lit = new Float32Array(data.count);

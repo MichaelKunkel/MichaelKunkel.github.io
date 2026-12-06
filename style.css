@@ -246,6 +246,88 @@ body.theme-grid::before {
     padding: 3px 10px;
 }
 
+/* Data-flow diagram under the Manifold 3 scan */
+.pipeline {
+    margin-top: 28px;
+}
+
+.pipeline svg {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.pipeline-hint {
+    margin: 4px 0 0;
+    text-align: center;
+    font-size: 13px;
+    color: var(--muted-text);
+}
+
+.pl-node rect {
+    fill: rgba(255, 255, 255, 0.04);
+    stroke: rgba(255, 255, 255, 0.35);
+    stroke-width: 1.2;
+}
+
+.pl-node text {
+    fill: var(--text-color);
+    font-size: 12px;
+    text-anchor: middle;
+    dominant-baseline: middle;
+}
+
+.pl-node .pl-sub {
+    fill: var(--muted-text);
+    font-size: 9.5px;
+}
+
+.pl-hub rect {
+    fill: rgba(127, 212, 255, 0.08);
+    stroke: #7fd4ff;
+    stroke-width: 1.6;
+}
+
+.pl-hub .pl-hub-note {
+    fill: #7fd4ff;
+    font-size: 9px;
+}
+
+.pl-node {
+    cursor: pointer;
+    transition: opacity 0.2s;
+}
+
+.pl-hub {
+    cursor: default;
+}
+
+.pl-link {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.18);
+    stroke-width: 1.4;
+    transition: opacity 0.2s, stroke 0.2s;
+}
+
+.pl-link.pl-on {
+    stroke: #7fd4ff;
+}
+
+.pl-pulses circle {
+    fill: #7fd4ff;
+    filter: drop-shadow(0 0 4px #7fd4ff);
+}
+
+.pl-pulses.out circle {
+    fill: #ffd27f;
+    filter: drop-shadow(0 0 4px #ffd27f);
+}
+
+svg.pl-dim .pl-node:not(.pl-on),
+svg.pl-dim .pl-link:not(.pl-on) {
+    opacity: 0.25;
+}
+
 .title-meta {
     color: var(--muted-text);
     font-weight: 500;
