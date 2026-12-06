@@ -218,6 +218,11 @@ body.theme-grid::before {
 }
 
 @media (max-width: 600px) {
+    /* on phones the 3D view always sits above its text */
+    .project-card .model-viewer {
+        order: -1;
+    }
+
     .model-tabs {
         flex-wrap: wrap;
         gap: 6px;
