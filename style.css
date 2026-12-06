@@ -203,6 +203,17 @@ body.theme-grid::before {
     color: #1a1a1a;
 }
 
+.model-tabs-small {
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.model-tabs-small button {
+    font-size: 12px;
+    padding: 3px 10px;
+}
+
 .title-meta {
     color: var(--muted-text);
     font-weight: 500;

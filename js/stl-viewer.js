@@ -16,7 +16,19 @@ const PARTS = {
         // Exported Y-up with a 5 mm lip below y=0: lift it onto the box rim (box is 17 mm tall).
         place: (mesh) => { mesh.position.y = 17; },
     },
+    // Extra parts: exported Z-up as laid out for printing. Shown one at a time, loaded on demand.
+    'wifi-top': { src: 'models/wifi-enclosure-top.stl', color: 0x141414, place: placeFlat, extra: true },
+    'wifi-bottom': { src: 'models/wifi-enclosure-bottom.stl', color: 0x141414, place: placeFlat, extra: true },
+    'clamp-main': { src: 'models/antenna-clamp-main.stl', color: 0x141414, place: placeFlat, extra: true },
+    'clamp-cap': { src: 'models/antenna-clamp-cap.stl', color: 0x141414, place: placeFlat, extra: true },
 };
+
+function placeFlat(mesh) {
+    mesh.geometry.center();
+    mesh.rotation.x = -Math.PI / 2;
+}
+
+const MAIN = Object.keys(PARTS).filter((name) => !PARTS[name].extra);
 
 function initViewer(root) {
     const stage = root.querySelector('.model-stage');
@@ -128,17 +140,18 @@ function initViewer(root) {
         tabs.forEach((t) => t.classList.toggle('active', t.dataset.part === id));
         const visible = [];
         Object.entries(meshes).forEach(([name, mesh]) => {
-            mesh.visible = id === 'both' || id === name;
+            mesh.visible = id === name || (id === 'both' && MAIN.includes(name));
             if (mesh.visible) visible.push(mesh);
         });
         frame(visible);
     }
 
-    tabs.forEach((t) => t.addEventListener('click', () => show(t.dataset.part)));
-
     const loader = new STLLoader();
-    const loads = Object.entries(PARTS).map(([name, part]) =>
-        loader.loadAsync(part.src).then((geometry) => {
+    const pending = {};
+
+    function load(name) {
+        const part = PARTS[name];
+        if (!pending[name]) pending[name] = loader.loadAsync(part.src).then((geometry) => {
             geometry.computeVertexNormals();
             const mesh = new THREE.Mesh(
                 geometry,
@@ -146,20 +159,35 @@ function initViewer(root) {
             );
             part.place(mesh);
             scene.add(mesh);
+            mesh.visible = false;
             meshes[name] = mesh;
         }).catch(() => {
-            // Leave the other part usable; drop the tab for the one that failed.
+            // Leave the other parts usable; drop the tab for the one that failed.
             tabs.filter((t) => t.dataset.part === name).forEach((t) => t.remove());
-        })
-    );
+        });
+        return pending[name];
+    }
 
-    Promise.all(loads).then(() => {
-        const loaded = Object.keys(meshes);
+    tabs.forEach((t) => t.addEventListener('click', () => {
+        const id = t.dataset.part;
+        if (id === 'both' || meshes[id]) {
+            show(id);
+            return;
+        }
+        tabs.forEach((b) => b.classList.toggle('active', b === t));
+        current = id;
+        load(id).then(() => {
+            if (current === id && meshes[id]) show(id);
+        });
+    }));
+
+    Promise.all(MAIN.map(load)).then(() => {
+        const loaded = MAIN.filter((name) => meshes[name]);
         if (!loaded.length) {
             status.textContent = '3D model could not be loaded.';
             return;
         }
-        if (loaded.length < Object.keys(PARTS).length) {
+        if (loaded.length < MAIN.length) {
             tabs.filter((t) => t.dataset.part === 'both').forEach((t) => t.remove());
         }
         status.hidden = true;
