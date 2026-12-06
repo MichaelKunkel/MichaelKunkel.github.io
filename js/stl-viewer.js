@@ -6,13 +6,13 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 const PARTS = {
     box: {
         src: 'models/box.stl',
-        color: 0x3a4250,
+        color: 0x141414,
         // Exported Z-up: stand it upright.
         place: (mesh) => { mesh.rotation.x = -Math.PI / 2; },
     },
     dome: {
         src: 'models/dome.stl',
-        color: 0x1f2227,
+        color: 0x141414,
         // Exported Y-up with a 5 mm lip below y=0: lift it onto the box rim (box is 17 mm tall).
         place: (mesh) => { mesh.position.y = 17; },
     },
@@ -30,11 +30,11 @@ function initViewer(root) {
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(35, 1, 1, 5000);
 
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f98, 1.6));
-    const key = new THREE.DirectionalLight(0xffffff, 1.8);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f98, 2.2));
+    const key = new THREE.DirectionalLight(0xffffff, 2.6);
     key.position.set(1, 1.6, 1.2);
     scene.add(key);
-    const rim = new THREE.DirectionalLight(0xffffff, 0.6);
+    const rim = new THREE.DirectionalLight(0xffffff, 1.4);
     rim.position.set(-1.2, 0.6, -1);
     scene.add(rim);
 
@@ -94,7 +94,7 @@ function initViewer(root) {
             geometry.computeVertexNormals();
             const mesh = new THREE.Mesh(
                 geometry,
-                new THREE.MeshStandardMaterial({ color: part.color, roughness: 0.6, metalness: 0.05 })
+                new THREE.MeshStandardMaterial({ color: part.color, roughness: 0.45, metalness: 0.1 })
             );
             part.place(mesh);
             scene.add(mesh);

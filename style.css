@@ -1,7 +1,8 @@
 :root {
-    --bg-color: #fafafa;
-    --text-color: #111111;
-    --muted-text: #888888;
+    --bg-color: #26282c;
+    --text-color: #e9e9e9;
+    --muted-text: #9a9ea6;
+    --grid-line: rgba(255, 255, 255, 0.07);
 }
 
 body {
@@ -11,6 +12,26 @@ body {
     background-color: var(--bg-color);
     color: var(--text-color);
     -webkit-font-smoothing: antialiased;
+    /* Engineering-paper grid over a dark base */
+    background-image:
+        linear-gradient(var(--grid-line) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+    background-size: 26px 26px;
+    background-attachment: fixed;
+    position: relative;
+}
+
+/* Crumpled-paper texture, generated as SVG lighting over noise */
+body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    opacity: 0.5;
+    mix-blend-mode: soft-light;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='900'%3E%3Cfilter id='c'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006' numOctaves='5' seed='7'/%3E%3CfeDiffuseLighting lighting-color='%23fff' surfaceScale='6'%3E%3CfeDistantLight azimuth='225' elevation='35'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23c)'/%3E%3C/svg%3E");
+    background-size: 900px 900px;
 }
 
 .hero {
@@ -98,7 +119,11 @@ body {
     aspect-ratio: 4 / 3;
     border-radius: 12px;
     overflow: hidden;
-    background: radial-gradient(circle at 50% 35%, #ffffff 0%, #e9ebee 100%);
+    background:
+        linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px) 0 0 / 20px 20px,
+        linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px) 0 0 / 20px 20px,
+        radial-gradient(circle at 50% 35%, #50545b 0%, #2b2e33 100%);
+    border: 1px solid rgba(255, 255, 255, 0.12);
     cursor: grab;
     touch-action: none;
 }
@@ -152,9 +177,9 @@ body {
     font: inherit;
     font-size: 15px;
     padding: 6px 16px;
-    border: 1px solid #d0d3d8;
+    border: 1px solid rgba(255, 255, 255, 0.25);
     border-radius: 999px;
-    background: #ffffff;
+    background: transparent;
     color: var(--text-color);
     cursor: pointer;
 }
@@ -166,7 +191,7 @@ body {
 .model-tabs button.active {
     background: var(--text-color);
     border-color: var(--text-color);
-    color: #ffffff;
+    color: #1a1a1a;
 }
 
 .placeholder-text {
