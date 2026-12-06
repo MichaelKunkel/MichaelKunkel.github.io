@@ -8,8 +8,19 @@
     <title>Michael Kunkel</title>
 
     <link rel="stylesheet" href="style.css">
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+            }
+        }
+    </script>
+    <script type="module" src="js/stl-viewer.js"></script>
 </head>
 
+<body>
 
 <div class="content">
 
@@ -19,6 +30,33 @@
     </nav>
 
     <h1>What I've been working on</h1>
+
+    <div>
+
+        <h3 style="text-align: center; margin-bottom: 15px;">Aurelia X8 Drone Rebuild</h3>
+
+        <div class="project-card">
+
+            <div class="model-viewer">
+                <div class="model-stage">
+                    <p class="model-status">Loading 3D model&hellip;</p>
+                    <p class="model-hint">Drag to rotate &middot; Scroll to zoom</p>
+                </div>
+                <div class="model-tabs" role="group" aria-label="Choose part">
+                    <button type="button" data-part="both" class="active">Both</button>
+                    <button type="button" data-part="dome">Dome</button>
+                    <button type="button" data-part="box">Box</button>
+                </div>
+            </div>
+
+            <div class="project-text">
+                <!-- DESCRIPTION: replace the paragraph below with the project description -->
+                <p class="placeholder-text">Project description coming soon.</p>
+            </div>
+
+        </div>
+
+    </div>
 
     <div class="project-card">
         <div>
