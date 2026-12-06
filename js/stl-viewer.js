@@ -12,7 +12,7 @@ const PARTS = {
     },
     dome: {
         src: 'models/dome.stl',
-        color: 0xd9dde3,
+        color: 0x1f2227,
         // Exported Y-up with a 5 mm lip below y=0: lift it onto the box rim (box is 17 mm tall).
         place: (mesh) => { mesh.position.y = 17; },
     },
