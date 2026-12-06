@@ -339,13 +339,19 @@ nav a:hover {
 .about-img {
     width: 35%;
     height: auto;
-    border-radius: 4px;
-    
-    aspect-ratio: 9/10; 
-    
-    object-fit: cover; 
+    border-radius: 12px;
+    aspect-ratio: 9/10;
+    object-fit: cover;
     object-position: 42% center;
-    margin-top: 90px; 
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
+    /* Top-aligned with the heading, and stays in view while the text scrolls */
+    margin-top: 0;
+    position: sticky;
+    top: 2em;
+}
+
+.about-text h3:first-child {
+    margin-top: 0;
 }
 
 .about-text {
@@ -372,6 +378,7 @@ nav a:hover {
         width: 100%; 
         
         aspect-ratio: auto; 
+        position: static;
         
         margin-top: 0; 
         margin-bottom: 20px;
