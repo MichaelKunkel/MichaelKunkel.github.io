@@ -137,15 +137,15 @@ body.theme-grid::before {
     touch-action: none;
 }
 
-/* Scan demo: no panel, the point cloud is drawn straight onto the page background */
-.scan-demo .model-stage {
+/* 3D viewers: no panel, the models are drawn straight onto the page background */
+.model-viewer .model-stage {
     background: none;
     border: none;
     border-radius: 0;
     overflow: visible;
 }
 
-.scan-demo .model-stage canvas {
+.model-viewer .model-stage canvas {
     /* soft edges, so nothing ends in a hard line where the drawing area stops */
     -webkit-mask-image: radial-gradient(ellipse at center, #000 55%, transparent 78%);
     mask-image: radial-gradient(ellipse at center, #000 55%, transparent 78%);
@@ -179,18 +179,6 @@ body.theme-grid::before {
 
 .model-status[hidden] {
     display: none;
-}
-
-.model-tag {
-    position: absolute;
-    top: 10px;
-    left: 12px;
-    margin: 0;
-    color: var(--muted-text);
-    font-size: 12px;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    pointer-events: none;
 }
 
 .model-hint {
