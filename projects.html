@@ -18,6 +18,7 @@
         }
     </script>
     <script type="module" src="js/stl-viewer.js"></script>
+    <script type="module" src="js/scan-demo.js"></script>
 </head>
 
 <body class="theme-grid">
@@ -72,6 +73,52 @@
                         Herelink air unit and the Gremsy T3V3 gimbal.</li>
                 </ul>
                 <p class="tools"><strong>Tools:</strong> SolidWorks, Bambu Studio, Bambu Lab H2C, PETG, Arduino (C/C++)</p>
+            </div>
+
+        </div>
+
+    </div>
+
+    <div>
+
+        <h3 style="text-align: center; margin-bottom: 15px;">DJI Manifold 3 Data Collection <span class="title-meta">| ACIS Laboratories, UVic</span></h3>
+
+        <div class="project-card">
+
+            <div class="model-viewer scan-demo">
+                <div class="model-stage">
+                    <p class="model-tag">Simulated L3 scan</p>
+                    <p class="model-status" hidden>3D viewer is not supported in this browser.</p>
+                    <p class="model-hint">Drag to rotate &middot; Scroll to zoom</p>
+                </div>
+                <div class="model-tabs" role="group" aria-label="Gimbal pattern"></div>
+            </div>
+
+            <div class="project-text">
+                <p style="margin-top: 0;">An onboard data-logging app for the DJI Manifold 3 companion computer. It records the
+                    aircraft's sensors in flight and turns the lidar data into 3D point clouds after the flight.</p>
+                <ul>
+                    <li><strong>Sensor logging:</strong> written in C on DJI's Payload SDK (v3.16). It logs GPS, RTK,
+                        fused position and visual odometry, altitude, obstacle-avoidance data, battery and ESC health,
+                        flight status, remote-control input and gimbal angles to timestamped CSV files, one folder per
+                        session.</li>
+                    <li><strong>Vision and lidar capture:</strong> it records all 12 stereo perception cameras at a
+                        pilot-set picture rate, and grabs lidar frames from the aircraft's built-in lidar.</li>
+                    <li><strong>Zenmuse L3 scanning:</strong> it records the L3 payload lidar while moving the gimbal
+                        through scan patterns (Sweep, Step &amp; Stare, Raster and Tilt Scan) to cover more of the scene
+                        in one flight.</li>
+                    <li><strong>Pilot controls:</strong> custom buttons in DJI Pilot let the pilot start a capture,
+                        start or stop recording, set the picture rate, toggle L3 recording and choose a gimbal pattern,
+                        all from the controller.</li>
+                    <li><strong>Point-cloud processing:</strong> Python tools merge lidar frames into PLY point clouds.
+                        They use the aircraft's pose plus ICP registration to line frames up, average points into 2 cm
+                        cubes, and drop stray points. The L3 stream comes out as a coloured cloud. Raw camera frames are
+                        converted to PNG.</li>
+                    <li><strong>Field-ready:</strong> a systemd service starts the app when the aircraft powers up, and
+                        it recovers on its own from lidar subscriptions the aircraft leaves stuck after a restart.</li>
+                </ul>
+                <p class="tools"><strong>Tools:</strong> C, Python, DJI Payload SDK, DJI Manifold 3, Zenmuse L3,
+                    Linux/systemd, NumPy</p>
             </div>
 
         </div>

@@ -137,6 +137,20 @@ body.theme-grid::before {
     touch-action: none;
 }
 
+/* Scan demo: no panel, the point cloud is drawn straight onto the page background */
+.scan-demo .model-stage {
+    background: none;
+    border: none;
+    border-radius: 0;
+    overflow: visible;
+}
+
+.scan-demo .model-stage canvas {
+    /* soft edges, so nothing ends in a hard line where the drawing area stops */
+    -webkit-mask-image: radial-gradient(ellipse at center, #000 55%, transparent 78%);
+    mask-image: radial-gradient(ellipse at center, #000 55%, transparent 78%);
+}
+
 .model-stage:active {
     cursor: grabbing;
 }
@@ -165,6 +179,18 @@ body.theme-grid::before {
 
 .model-status[hidden] {
     display: none;
+}
+
+.model-tag {
+    position: absolute;
+    top: 10px;
+    left: 12px;
+    margin: 0;
+    color: var(--muted-text);
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    pointer-events: none;
 }
 
 .model-hint {
@@ -201,6 +227,19 @@ body.theme-grid::before {
     background: var(--text-color);
     border-color: var(--text-color);
     color: #1a1a1a;
+}
+
+@media (max-width: 600px) {
+    .model-tabs {
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .model-tabs button {
+        font-size: 13px;
+        padding: 4px 11px;
+        white-space: nowrap;
+    }
 }
 
 .model-tabs-small {

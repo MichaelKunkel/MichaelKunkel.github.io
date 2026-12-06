@@ -204,7 +204,7 @@ function initViewer(root) {
     });
 }
 
-document.querySelectorAll('.model-viewer').forEach((root) => {
+document.querySelectorAll('.model-viewer:not(.scan-demo)').forEach((root) => {
     const io = new IntersectionObserver((entries) => {
         if (entries.some((e) => e.isIntersecting)) {
             io.disconnect();
