@@ -1,4 +1,11 @@
 :root {
+    --bg-color: #fafafa;
+    --text-color: #111111;
+    --muted-text: #888888;
+}
+
+/* Dark engineering-grid theme (projects page only) */
+body.theme-grid {
     --bg-color: #26282c;
     --text-color: #e9e9e9;
     --muted-text: #9a9ea6;
@@ -12,6 +19,9 @@ body {
     background-color: var(--bg-color);
     color: var(--text-color);
     -webkit-font-smoothing: antialiased;
+}
+
+body.theme-grid {
     /* Engineering-paper grid over a dark base */
     background-image:
         linear-gradient(var(--grid-line) 1px, transparent 1px),
@@ -22,7 +32,7 @@ body {
 }
 
 /* Crumpled-paper texture, generated as SVG lighting over noise */
-body::before {
+body.theme-grid::before {
     content: "";
     position: fixed;
     inset: 0;
