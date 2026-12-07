@@ -6,7 +6,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 // The gimbal patterns, speeds and holds match acis_sensors.c in the DJI Manifold 3 data-collection app.
 
 const DEG = Math.PI / 180;
-const SRC = 'models/ecs-floor-4cm.bin';
+const SRC = 'models/ecs-floor-4cm.bin?v=2';
 const FLY_HEIGHT = 1.0;                 // metres above the floor
 const MAX_SPEED = 2.2;                  // m/s on straights
 const MIN_SPEED = 0.7;                  // m/s through tight turns and doorways
