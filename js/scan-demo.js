@@ -6,7 +6,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 // The gimbal patterns, speeds and holds match acis_sensors.c in the DJI Manifold 3 data-collection app.
 
 const DEG = Math.PI / 180;
-const SRC = 'models/ecs-floor-4cm.bin?v=2';
+const SRC = 'models/ecs-floor-4cm.bin?v=3';
 const FLY_HEIGHT = 1.0;                 // metres above the floor
 const MAX_SPEED = 2.2;                  // m/s on straights
 const MIN_SPEED = 0.7;                  // m/s through tight turns and doorways
@@ -178,7 +178,42 @@ function initScan(root, buf) {
     // Two views. Follow: the camera rides behind the drone; drag to look around it, and after a few idle
     // seconds it eases back behind. Overview: the whole floor, turning slowly when left alone.
     const IDLE_MS = 5000;
-    const OVERVIEW_POS = new THREE.Vector3(35, 39, 35);
+    // Whole-floor framing: frame what has been scanned so far (all of it under reduced motion), at the closest
+    // distance (from ~38 deg above) where that box stays on screen from every side of the slow turn, so the
+    // view doesn't breathe in and out as it rotates. It widens as the map grows.
+    const box = new THREE.Box3();
+    for (let i = 0; i < count; i++) box.expandByPoint(new THREE.Vector3(position[i * 3], position[i * 3 + 1], position[i * 3 + 2]));
+    const seen = new THREE.Box3();
+    const OVERVIEW_DIR = new THREE.Vector3(35, 39, 35).normalize();
+    const OVERVIEW_PHI = Math.acos(OVERVIEW_DIR.y);
+    const MIN_FRAME = 12;                             // never frame less than this many metres across
+    const corners = Array.from({ length: 8 }, () => new THREE.Vector3());
+    const probe = new THREE.PerspectiveCamera(), pv = new THREE.Vector3(), dir = new THREE.Vector3();
+    const frameBox = new THREE.Box3(), frameCenter = new THREE.Vector3(), half = new THREE.Vector3();
+    let frameDist = 60, frameAt = -Infinity;
+    function fits(theta, d) {
+        dir.setFromSphericalCoords(d, OVERVIEW_PHI, theta);
+        probe.position.copy(frameCenter).add(dir); probe.lookAt(frameCenter); probe.updateMatrixWorld();
+        return corners.every((c) => { pv.copy(c).project(probe); return Math.abs(pv.x) <= 0.92 && Math.abs(pv.y) <= 0.88 && pv.z < 1; });
+    }
+    function updateFrame(now) {
+        if (now - frameAt < 400) return;
+        frameAt = now;
+        frameBox.copy(reduceMotion || seen.isEmpty() ? box : seen);
+        if (!reduceMotion) frameBox.expandByPoint(drone.position);
+        frameBox.min.y = box.min.y; frameBox.max.y = box.max.y;
+        frameBox.getCenter(frameCenter); frameBox.getSize(half).multiplyScalar(0.5);
+        half.x = Math.max(half.x, MIN_FRAME / 2); half.z = Math.max(half.z, MIN_FRAME / 2);
+        for (let i = 0; i < 8; i++) corners[i].set(frameCenter.x + (i & 1 ? half.x : -half.x), frameCenter.y + (i & 2 ? half.y : -half.y), frameCenter.z + (i & 4 ? half.z : -half.z));
+        probe.fov = camera.fov; probe.aspect = camera.aspect; probe.near = camera.near; probe.far = camera.far; probe.updateProjectionMatrix();
+        frameDist = 0;
+        for (let t = 0; t < 24; t++) {
+            const theta = t / 24 * Math.PI * 2;
+            let lo = 3, hi = controls.maxDistance;
+            for (let k = 0; k < 18; k++) { const m = (lo + hi) / 2; if (fits(theta, m)) hi = m; else lo = m; }
+            frameDist = Math.max(frameDist, hi);
+        }
+    }
     const FOLLOW_BACK = 9, FOLLOW_UP = 10;
     let view = null, interacting = false, lastInteract = -Infinity, idleTimer = null;
     controls.autoRotateSpeed = 0.5;
@@ -220,7 +255,7 @@ function initScan(root, buf) {
                 vec4 mv = modelViewMatrix * vec4(position, 1.0);
                 gl_Position = projectionMatrix * mv;
                 float glow = clamp((state - 0.5) * 2.0, 0.0, 1.0);
-                gl_PointSize = min(max(0.06 * scale / -mv.z, 1.6) * (1.0 + glow * 0.5), 9.0);   // ~6 cm points, never under 1.6 px
+                gl_PointSize = min(max(0.035 * scale / -mv.z, 1.0) * (1.0 + glow * 0.5), 7.0);   // ~3.5 cm points (the cloud is on a 3 cm grid), never under 1 px
                 vColor = mix(color, vec3(1.0), glow * 0.7);
                 vAlpha = state > 0.01 ? max(fade, glow) : 0.0;
             }`,
@@ -402,7 +437,7 @@ function initScan(root, buf) {
         const { minX, minZ, BW, BH, start, order } = index;
         const b0x = Math.max(0, Math.floor((px - RANGE - minX) / BUCKET)), b1x = Math.min(BW - 1, Math.floor((px + RANGE - minX) / BUCKET));
         const b0z = Math.max(0, Math.floor((pz - RANGE - minZ) / BUCKET)), b1z = Math.min(BH - 1, Math.floor((pz + RANGE - minZ) / BUCKET));
-        const stride = 2, offset = frameNo++ % stride;      // check half the nearby points each frame
+        const stride = 4, offset = frameNo++ % stride;      // check a quarter of the nearby points each frame
         const rate = Math.min(1, RETURN_RATE * stride);
         for (let bz = b0z; bz <= b1z; bz++) {
             for (let bx = b0x; bx <= b1x; bx++) {
@@ -435,6 +470,7 @@ function initScan(root, buf) {
                     if (r > range[Math.floor(az / (Math.PI * 2) * RAYS) % RAYS] + 0.3) continue;   // behind a wall
                     if (Math.random() > rate) continue;
                     if (state[i] < 129) hits.push(i);
+                    if (state[i] === 0) seen.expandByPoint(pv.set(position[i * 3], position[i * 3 + 1], position[i * 3 + 2]));
                     state[i] = 255;
                 }
             }
@@ -485,6 +521,20 @@ function initScan(root, buf) {
         }
     }
 
+    // Whole floor, left alone: ease back to the framing that fits the floor (keeping the slow turn)
+    const offset = new THREE.Vector3(), sph = new THREE.Spherical();
+    function overviewCamera(dt, now) {
+        if (interacting || now - lastInteract <= IDLE_MS) return;
+        updateFrame(now);
+        const k = 1 - Math.exp(-dt * 1.2);
+        offset.subVectors(camera.position, controls.target);
+        controls.target.lerp(frameCenter, k);
+        sph.setFromVector3(offset);
+        sph.radius += (frameDist - sph.radius) * k;
+        sph.phi += (OVERVIEW_PHI - sph.phi) * k;
+        camera.position.copy(controls.target).add(offset.setFromSpherical(sph));
+    }
+
     function setView(name) {
         view = name;
         clearTimeout(idleTimer);
@@ -494,8 +544,9 @@ function initScan(root, buf) {
             followSpot(camera.position);
         } else {
             controls.autoRotate = !reduceMotion;
-            controls.target.set(0, 0, 0);
-            camera.position.copy(OVERVIEW_POS);
+            frameAt = -Infinity; updateFrame(performance.now());
+            controls.target.copy(frameCenter);
+            camera.position.copy(frameCenter).addScaledVector(OVERVIEW_DIR, frameDist);
         }
         lastInteract = -Infinity;
         controls.update();
@@ -526,6 +577,7 @@ function initScan(root, buf) {
                     laps = 0;
                     state.fill(0);
                     hits.length = 0;
+                    seen.makeEmpty();
                     stateAttr.needsUpdate = true;
                     mat.uniforms.fade.value = 1;
                 }
@@ -535,6 +587,7 @@ function initScan(root, buf) {
             if (pattern) moveGimbal(dt);
             scan(dt);
             if (view === 'Follow') followCamera(dt, performance.now());
+            else overviewCamera(dt, performance.now());
         }
         controls.update();
         renderer.render(scene, camera);
