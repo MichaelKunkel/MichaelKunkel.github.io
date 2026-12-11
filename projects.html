@@ -17,9 +17,10 @@
             }
         }
     </script>
-    <script type="module" src="js/stl-viewer.js"></script>
+    <script type="module" src="js/stl-viewer.js?v=2"></script>
     <script type="module" src="js/scan-demo.js?v=4"></script>
     <script type="module" src="js/pipeline.js"></script>
+    <script type="module" src="js/flight-demo.js?v=1"></script>
 </head>
 
 <body class="theme-grid">
@@ -122,6 +123,51 @@
                 <div class="model-tabs model-tabs-small view-tabs" role="group" aria-label="Camera view"></div>
                 <div class="pipeline"></div>
                 <p class="pipeline-hint">Where the data goes &middot; hover or tap a box to trace it</p>
+            </div>
+
+        </div>
+
+    </div>
+
+    <div>
+
+        <h3 style="text-align: center; margin-bottom: 15px;">Manifold 3 Flight Patterns &amp; Pilot Controls <span class="title-meta">| ACIS Laboratories, UVic</span></h3>
+
+        <div class="project-card">
+
+            <div class="project-text">
+                <p style="margin-top: 0;">Pilot controls and autonomous flight for the DJI Manifold 3 app. The pilot runs
+                    every sensor and a set of scan flights from DJI Pilot 2, and the aircraft gives control back the
+                    moment the pilot needs it. The demo is a walk-through of each control in a small warehouse.</p>
+                <ul>
+                    <li><strong>Pilot 2 control panel:</strong> a custom widget panel built with the DJI Payload SDK. It
+                        has 12 controls (buttons, switches, a slider, lists and a Settings page), each with its own icon,
+                        and each can be mapped to a remote-controller button.</li>
+                    <li><strong>Autonomous flight patterns:</strong> six patterns written in C: Square, Spin Scan,
+                        Lawnmower, Ladder, Crosshatch and Corridor. Each is planned from the area length, width, lane
+                        spacing and side set in Settings, and flown as velocity commands every 50 ms with capped
+                        speeds.</li>
+                    <li><strong>Safety by design:</strong> a pattern stops the moment the switch goes off or the pilot
+                        touches the sticks. DJI obstacle avoidance stays forced on, Corridor ends 3 m before an
+                        obstacle, and the code never takes off or lands.</li>
+                    <li><strong>Obstacle Assist:</strong> uses the built-in lidar while the pilot flies. In Watch only
+                        mode it reports what it would do; in On mode it brakes and holds until the pilot takes
+                        over.</li>
+                    <li><strong>One-press data capture:</strong> one press captures from all 12 stereo cameras plus 40
+                        lidar frames. Timed recording takes pictures at an adjustable rate and merges every lidar frame
+                        into one point cloud.</li>
+                    <li><strong>Zenmuse L3 control:</strong> starts L3 recording from the panel and moves its gimbal in
+                        four scan patterns: Sweep, Step &amp; Stare, Raster and Tilt Scan.</li>
+                </ul>
+                <p class="tools"><strong>Tools:</strong> C, DJI Payload SDK, DJI Pilot 2, DJI Manifold 3, Zenmuse L3,
+                    Three.js (demo)</p>
+            </div>
+
+            <div class="model-viewer flight-demo">
+                <div class="model-stage">
+                    <p class="model-status" hidden>3D viewer is not supported in this browser.</p>
+                </div>
+                <div class="fd-caption" aria-live="polite"></div>
             </div>
 
         </div>

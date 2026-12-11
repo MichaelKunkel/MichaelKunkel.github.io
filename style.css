@@ -505,3 +505,292 @@ nav a:hover {
     text-align: justify !important;
 }
 }
+/* ---------- Manifold 3 pilot controls demo (js/flight-demo.js) ---------- */
+.flight-demo .model-stage canvas {
+    -webkit-mask-image: radial-gradient(ellipse at center, #000 62%, transparent 86%);
+    mask-image: radial-gradient(ellipse at center, #000 62%, transparent 86%);
+}
+
+.fd-ui {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    font-size: 12px;
+    line-height: 1.35;
+}
+
+/* the widget column, like the Pilot 2 payload widgets */
+.fd-panel {
+    position: absolute;
+    top: 50%;
+    right: 2%;
+    transform: translateY(-50%);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 6px;
+    border-radius: 10px;
+    background: rgba(20, 22, 26, 0.55);
+    backdrop-filter: blur(4px);
+}
+
+.fd-w {
+    position: relative;
+    width: 34px;
+    height: 34px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.92);
+    transition: transform 0.15s, box-shadow 0.2s;
+}
+
+.fd-w img {
+    width: 100%;
+    height: 100%;
+    display: block;
+    border-radius: 7px;
+}
+
+.fd-w.active {
+    box-shadow: 0 0 0 2px #2d8cff, 0 0 12px rgba(45, 140, 255, 0.8);
+}
+
+.fd-w.tap {
+    transform: scale(0.86);
+}
+
+.fd-val {
+    position: absolute;
+    right: -3px;
+    bottom: -4px;
+    min-width: 16px;
+    padding: 0 3px;
+    border-radius: 6px;
+    background: #2d8cff;
+    color: #fff;
+    font-size: 9px;
+    font-weight: 600;
+    text-align: center;
+}
+
+/* pop-out list or slider beside a widget */
+.fd-pop {
+    position: absolute;
+    transform: translateY(-50%);
+    padding: 5px;
+    border-radius: 9px;
+    background: rgba(250, 250, 252, 0.96);
+    color: #1d1f23;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    opacity: 0;
+    transition: opacity 0.2s;
+}
+
+.fd-pop.on {
+    opacity: 1;
+}
+
+.fd-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 8px 2px 2px;
+    border-radius: 6px;
+    white-space: nowrap;
+}
+
+.fd-item img {
+    width: 22px;
+    height: 22px;
+}
+
+.fd-item.sel {
+    background: rgba(45, 140, 255, 0.15);
+    color: #0a63d6;
+    font-weight: 600;
+}
+
+.fd-pop.scale {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+}
+
+.fd-track {
+    position: relative;
+    width: 110px;
+    height: 4px;
+    border-radius: 2px;
+    background: #cfd3d9;
+}
+
+.fd-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    border-radius: 2px;
+    background: #2d8cff;
+}
+
+.fd-knob {
+    position: absolute;
+    top: 50%;
+    width: 14px;
+    height: 14px;
+    margin: -7px 0 0 -7px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+.fd-num {
+    min-width: 62px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+}
+
+/* floating message window */
+.fd-float {
+    position: absolute;
+    top: 3%;
+    left: 3%;
+    max-width: 62%;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(20, 22, 26, 0.72);
+    color: #f2f4f7;
+    opacity: 0;
+    transition: opacity 0.3s;
+}
+
+.fd-float.on {
+    opacity: 1;
+}
+
+.fd-float p {
+    margin: 0;
+}
+
+.fd-float p.old {
+    color: #9aa1ab;
+    font-size: 11px;
+}
+
+.fd-settings {
+    position: absolute;
+    bottom: 4%;
+    left: 3%;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(20, 22, 26, 0.72);
+    color: #dfe3e8;
+    font-size: 11px;
+    opacity: 0;
+    transition: opacity 0.3s;
+}
+
+.fd-settings.on {
+    opacity: 1;
+}
+
+.fd-settings p {
+    display: flex;
+    justify-content: space-between;
+    gap: 14px;
+    margin: 0;
+}
+
+.fd-settings .fd-set-h {
+    color: #8fc2ff;
+    font-weight: 600;
+    margin-bottom: 2px;
+}
+
+.fd-badge {
+    position: absolute;
+    bottom: 4%;
+    right: 3%;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(255, 196, 61, 0.9);
+    color: #1d1f23;
+    font-weight: 700;
+    font-size: 11px;
+    opacity: 0;
+    transition: opacity 0.3s;
+}
+
+.fd-badge.on {
+    opacity: 1;
+}
+
+/* the caption under the view */
+.fd-caption {
+    min-height: 72px;
+    margin-top: 10px;
+    text-align: center;
+}
+
+.fd-dots {
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+
+.fd-dots span {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.2);
+}
+
+.fd-dots span.done {
+    background: rgba(255, 255, 255, 0.5);
+}
+
+.fd-dots span.on {
+    background: #2d8cff;
+}
+
+.fd-caption .fd-title {
+    margin: 0;
+    font-weight: 600;
+    color: var(--text-color);
+}
+
+.fd-caption .fd-text {
+    margin: 2px 0 0;
+    font-size: 14px;
+    color: var(--muted-text);
+}
+
+@media (max-width: 600px) {
+    .fd-ui {
+        font-size: 10px;
+    }
+
+    .fd-panel {
+        gap: 3px;
+        padding: 4px;
+    }
+
+    .fd-w,
+    .fd-w img {
+        width: 24px;
+        height: 24px;
+        border-radius: 5px;
+    }
+
+    .fd-item img {
+        width: 16px;
+        height: 16px;
+    }
+
+    .fd-float p.old {
+        display: none;
+    }
+
+    .fd-settings {
+        font-size: 9px;
+    }
+}
