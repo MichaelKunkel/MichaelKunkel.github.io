@@ -160,9 +160,19 @@ function initScan(root, buf) {
     const index = buildIndex(cloud);
     const path = buildPath();
     const { count, position, intensity } = cloud;
+    {   // lay the points out bucket by bucket, so those near the drone sit together in memory and each frame
+        // only that stretch of the highlight buffer goes to the GPU (not all 2.6 MB of it)
+        const o = index.order, p2 = new Float32Array(count * 3), i2 = new Uint8Array(count);
+        for (let j = 0; j < count; j++) {
+            const i = o[j];
+            p2[j * 3] = position[i * 3]; p2[j * 3 + 1] = position[i * 3 + 1]; p2[j * 3 + 2] = position[i * 3 + 2];
+            i2[j] = intensity[i]; o[j] = j;
+        }
+        position.set(p2); intensity.set(i2);
+    }
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     stage.prepend(renderer.domElement);
 
     const scene = new THREE.Scene();
@@ -328,6 +338,7 @@ function initScan(root, buf) {
             state.fill(0);
             hits.length = 0;
         }
+        stateAttr.clearUpdateRanges();
         stateAttr.needsUpdate = true;
         fanHolder.visible = !reduceMotion && !pattern;
         beam.visible = !reduceMotion && !!pattern;
@@ -438,6 +449,7 @@ function initScan(root, buf) {
         const b0x = Math.max(0, Math.floor((px - RANGE - minX) / BUCKET)), b1x = Math.min(BW - 1, Math.floor((px + RANGE - minX) / BUCKET));
         const b0z = Math.max(0, Math.floor((pz - RANGE - minZ) / BUCKET)), b1z = Math.min(BH - 1, Math.floor((pz + RANGE - minZ) / BUCKET));
         const stride = 4, offset = frameNo++ % stride;      // check a quarter of the nearby points each frame
+        let lo = Infinity, hi = -1;                       // the range of points whose state changes this frame
         const rate = Math.min(1, RETURN_RATE * stride);
         for (let bz = b0z; bz <= b1z; bz++) {
             for (let bx = b0x; bx <= b1x; bx++) {
@@ -470,6 +482,7 @@ function initScan(root, buf) {
                     if (r > range[Math.floor(az / (Math.PI * 2) * RAYS) % RAYS] + 0.3) continue;   // behind a wall
                     if (Math.random() > rate) continue;
                     if (state[i] < 129) hits.push(i);
+                    if (i < lo) lo = i; if (i > hi) hi = i;
                     if (state[i] === 0) seen.expandByPoint(pv.set(position[i * 3], position[i * 3 + 1], position[i * 3 + 2]));
                     state[i] = 255;
                 }
@@ -479,6 +492,7 @@ function initScan(root, buf) {
         let w = 0;
         for (let k = 0; k < hits.length; k++) {
             const i = hits[k];
+            if (i < lo) lo = i; if (i > hi) hi = i;
             const v = state[i] - Math.max(1, Math.round(dt * 300));
             if (v > 128) {
                 state[i] = v;
@@ -488,7 +502,11 @@ function initScan(root, buf) {
             }
         }
         hits.length = w;
-        stateAttr.needsUpdate = true;
+        if (hi >= lo) {                               // upload only the stretch that changed
+            stateAttr.clearUpdateRanges();
+            stateAttr.addUpdateRange(lo, hi - lo + 1);
+            stateAttr.needsUpdate = true;
+        }
     }
 
     function resize() {
@@ -578,6 +596,7 @@ function initScan(root, buf) {
                     state.fill(0);
                     hits.length = 0;
                     seen.makeEmpty();
+                    stateAttr.clearUpdateRanges();
                     stateAttr.needsUpdate = true;
                     mat.uniforms.fade.value = 1;
                 }

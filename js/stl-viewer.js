@@ -36,7 +36,7 @@ function initViewer(root) {
     const tabs = [...root.querySelectorAll('.model-tabs button')];
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     stage.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
@@ -197,7 +197,10 @@ function initViewer(root) {
 
     new ResizeObserver(() => { resize(); }).observe(stage);
 
+    let onScreen = true;                                         // no drawing while scrolled away
+    new IntersectionObserver((entries) => { onScreen = entries.some((e) => e.isIntersecting); }).observe(stage);
     renderer.setAnimationLoop((now) => {
+        if (!onScreen) return;
         if (returning) stepReturn(now);
         controls.update();
         renderer.render(scene, camera);

@@ -530,8 +530,7 @@ nav a:hover {
     gap: 5px;
     padding: 6px;
     border-radius: 10px;
-    background: rgba(20, 22, 26, 0.55);
-    backdrop-filter: blur(4px);
+    background: rgba(20, 22, 26, 0.7);
 }
 
 .fd-w {

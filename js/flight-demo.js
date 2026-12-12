@@ -308,15 +308,15 @@ function init(root) {
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
     stage.prepend(renderer.domElement);
 
     const scene = new THREE.Scene();
     scene.add(new THREE.HemisphereLight(0xe6edf7, 0x4d463f, 1.6));
     const sun = new THREE.DirectionalLight(0xffffff, 1.8);
     sun.position.set(7, 16, 9); sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(1024, 1024);
     Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 13, bottom: -13, near: 1, far: 45 });
     sun.shadow.bias = -0.0005;
     scene.add(sun);
@@ -345,16 +345,27 @@ function init(root) {
     pGeo.setAttribute('color', new THREE.BufferAttribute(pCol, 3));
     const pMat = new THREE.PointsMaterial({ size: 0.07, vertexColors: true, transparent: true, opacity: 1, depthWrite: false });
     const points = new THREE.Points(pGeo, pMat); points.frustumCulled = false; scene.add(points);
-    let pN = 0, pHead = 0;
+    let pN = 0, pHead = 0, pFresh = 0;                           // pFresh: points added since the last upload
     const hsl = new THREE.Color();
     function addHit(p) {
-        const i = pHead; pHead = (pHead + 1) % MAXP; pN = Math.min(pN + 1, MAXP);
+        const i = pHead; pHead = (pHead + 1) % MAXP; pN = Math.min(pN + 1, MAXP); pFresh++;
         pPos[i * 3] = p.x; pPos[i * 3 + 1] = p.y; pPos[i * 3 + 2] = p.z;
         const t = THREE.MathUtils.clamp(p.y / 4.5, 0, 1);
         hsl.setHSL(0.62 * (1 - t), 0.85, 0.55);
         pCol[i * 3] = hsl.r; pCol[i * 3 + 1] = hsl.g; pCol[i * 3 + 2] = hsl.b;
     }
-    function clearHits() { pN = 0; pHead = 0; pGeo.setDrawRange(0, 0); }
+    function clearHits() { pN = 0; pHead = 0; pFresh = 0; pGeo.setDrawRange(0, 0); }
+    function uploadHits() {                                       // send only the new points to the GPU, not the whole buffer
+        if (!pFresh) return;
+        const n = Math.min(pFresh, MAXP), end = pHead, start = (end - n + MAXP) % MAXP;
+        for (const a of [pGeo.attributes.position, pGeo.attributes.color]) {
+            a.clearUpdateRanges();
+            if (start < end) a.addUpdateRange(start * 3, n * 3);
+            else { a.addUpdateRange(start * 3, (MAXP - start) * 3); if (end) a.addUpdateRange(0, end * 3); }
+            a.needsUpdate = true;
+        }
+        pGeo.setDrawRange(0, pN); pFresh = 0;
+    }
 
     // L3 beam: a translucent pyramid from the lens; built-in lidar: a fan from the nose
     const beamGeo = new THREE.ConeGeometry(Math.tan(35 * DEG) * 6, 6, 4, 1, true);
@@ -746,7 +757,7 @@ function init(root) {
             if (fx.frontLidar > 0) {
                 fx.frontLidar -= dt;
                 const o = v1.copy(state.pos).addScaledVector(fwdOf(state.yaw, v2), 0.45 * DRONE_SCALE);
-                for (let k = 0; k < 18; k++) {
+                for (let k = 0; k < 12; k++) {
                     const a = state.yaw + (Math.random() - 0.5) * 80 * DEG, el = (Math.random() - 0.5) * 50 * DEG;
                     const d = new THREE.Vector3(Math.sin(a) * Math.cos(el), Math.sin(el), -Math.cos(a) * Math.cos(el));
                     const h = castFrom(o, d); if (h && h.distance < 18) addHit(h.point);
@@ -755,13 +766,13 @@ function init(root) {
             if (fx.l3) {
                 drone.aim.getWorldPosition(v1);
                 drone.aim.getWorldQuaternion(q);
-                for (let k = 0; k < 40; k++) {
+                for (let k = 0; k < 26; k++) {
                     e.set((Math.random() - 0.5) * 60 * DEG, (Math.random() - 0.5) * 70 * DEG, 0, 'YXZ');
                     const d = new THREE.Vector3(0, 0, -1).applyEuler(e).applyQuaternion(q);
                     const h = castFrom(v1, d); if (h && h.distance < 22) addHit(h.point);
                 }
             }
-            if (pN) { pGeo.attributes.position.needsUpdate = true; pGeo.attributes.color.needsUpdate = true; pGeo.setDrawRange(0, pN); }
+            uploadHits();
         }
 
         // aircraft pose: tilt into the motion, like a multirotor does
@@ -819,12 +830,19 @@ function init(root) {
 
 document.querySelectorAll('.flight-demo').forEach((root) => {
     const status = root.querySelector('.model-status');
-    try {
-        const probe = document.createElement('canvas');
-        if (!(probe.getContext('webgl2') || probe.getContext('webgl'))) throw new Error('no webgl');
-        init(root);
-    } catch (err) {
-        console.error(err);
-        if (status) status.hidden = false;
-    }
+    const io = new IntersectionObserver((entries) => {           // build the warehouse only when it comes near the screen
+        if (!entries.some((e) => e.isIntersecting)) return;
+        io.disconnect();
+        try {
+            const probe = document.createElement('canvas');
+            const gl = probe.getContext('webgl2') || probe.getContext('webgl');
+            if (!gl) throw new Error('no webgl');
+            gl.getExtension('WEBGL_lose_context')?.loseContext();
+            init(root);
+        } catch (err) {
+            console.error(err);
+            if (status) status.hidden = false;
+        }
+    }, { rootMargin: '200px' });
+    io.observe(root);
 });
