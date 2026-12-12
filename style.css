@@ -422,6 +422,12 @@ a:hover {
     opacity: 0.5;
 }
 
+/* A soft fade between the pages (opted in by a <style> in each page's head, so it is set from the
+ * first frame); the nav stays put */
+::view-transition-old(root),
+::view-transition-new(root) { animation-duration: 0.35s; animation-timing-function: ease; }
+nav { view-transition-name: site-nav; }
+
 nav {
     margin-bottom: 1em;
     font-size: 20px;

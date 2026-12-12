@@ -396,6 +396,8 @@ function init(root, soft = false) {
     }
     const fwdOf = (yaw, out = new THREE.Vector3()) => out.set(Math.sin(yaw), 0, -Math.cos(yaw));
     const rightOf = (yaw, out = new THREE.Vector3()) => out.set(Math.cos(yaw), 0, Math.sin(yaw));
+    const BACK_RACK_Z = -8.1;                                    // the back rack's face, for the approach at it
+    function ahead() { return Math.min(frontDistance(), state.pos.z - BACK_RACK_Z); }
     function frontDistance() {
         const o = v1.copy(state.pos), d = fwdOf(state.yaw, v2);
         const h = castFrom(o, d); return h ? h.distance : Infinity;
@@ -502,7 +504,9 @@ function init(root, soft = false) {
     /* ------------------------------------------------- time, so the tour pauses when off screen */
     let simT = 0;
     const waiters = [], tasks = [];
-    const wait = (s) => new Promise((res) => waiters.push({ t: simT + s, res }));
+    const PACE = 0.5;                                            // the tour's pauses and pilot moves, sped up
+    const sleep = (s) => new Promise((res) => waiters.push({ t: simT + s, res }));
+    const wait = (s) => sleep(s * PACE);
     const run = (update) => new Promise((res) => tasks.push({ update, res }));   // update(dt) -> true when done
 
     async function tap(key) {
@@ -541,7 +545,7 @@ function init(root, soft = false) {
         paint(from);
         await wait(0.4);
         let t = 0;
-        await run((dt) => { t = Math.min(1, t + dt / 1.0); const v = from + (to - from) * (t * t * (3 - 2 * t)); paint(v); val[key] = Math.round(v); refresh(); return t >= 1; });
+        await run((dt) => { t = Math.min(1, t + dt / PACE); const v = from + (to - from) * (t * t * (3 - 2 * t)); paint(v); val[key] = Math.round(v); refresh(); return t >= 1; });
         await wait(0.8); hidePop(); await release(key, 0.2);
     }
 
@@ -550,7 +554,7 @@ function init(root, soft = false) {
     function picture() { fx.flash = 1; }
     function moveTo(target, speed, yawTo = state.yaw) {          // pilot flying: smooth start and stop
         const p0 = state.pos.clone(), y0 = state.yaw, d = p0.distanceTo(target);
-        const T = Math.max(d / speed, Math.abs(yawTo - y0) / (60 * DEG), 0.6);
+        const T = Math.max(d / speed, Math.abs(yawTo - y0) / (60 * DEG), 0.6) * PACE;
         let t = 0;
         return run((dt) => {
             t = Math.min(1, t + dt / T); const s = t * t * (3 - 2 * t);
@@ -558,6 +562,11 @@ function init(root, soft = false) {
             return t >= 1;
         });
     }
+    async function moveVia(points, speed, yawTo) {               // a route around the racks, one leg at a time
+        for (const p of points) await moveTo(p, speed, yawTo);
+    }
+    // the floor in front of the aisle racks (their ends are at z = 4.4): the way in and out of the aisle
+    const AISLE_IN = [new THREE.Vector3(2, HOVER, 6.5), new THREE.Vector3(6.8, HOVER, 6.5)];
     function flySteps(pattern, steps, timeScale) {               // the pattern, step by step, at its speed
         return new Promise(async (resolve) => {
             for (const st of steps) {
@@ -576,7 +585,7 @@ function init(root, soft = false) {
                     return t >= frac;
                 });
                 if (frac < 1) show(`Obstacle ahead ${frontDistance().toFixed(1)} m - end of the move`);
-                if (st.holdMs) await wait(st.holdMs / 1000 / timeScale);
+                if (st.holdMs) await sleep(st.holdMs / 1000 / timeScale);
             }
             resolve();
         });
@@ -644,7 +653,7 @@ function init(root, soft = false) {
             await moveTo(new THREE.Vector3(-4.5, HOVER + 0.6, 0), 0.6, -30 * DEG);
             await wait(5);
             chapter(4);
-            for (const [i, ts, secs] of [[1, 2, 9], [2, 2.5, 10], [3, 1.5, 8]]) {
+            for (const [i, ts, secs] of [[1, 4, 9], [2, 5, 10], [3, 3, 8]]) {
                 await pickList('gimbal', i);
                 show(`Gimbal pattern: ${GIMBAL[i].name}`);
                 startGimbal(i, ts); speedBadge(ts);
@@ -663,7 +672,7 @@ function init(root, soft = false) {
                 const pt = FLIGHT[i];
                 if (pt.corridor) {                                   // the pilot puts it at the end of the aisle
                     showSettings(true, 20);
-                    await moveTo(new THREE.Vector3(6.8, HOVER, 6.5), 2.5, 0);
+                    await moveVia(AISLE_IN, 2.5, 0);
                 } else showSettings(['Square', 'Lawnmower', 'Crosshatch'].includes(pt.name));
                 await pickList('flight', i);
                 let steps = pt.steps, info = '';
@@ -673,7 +682,7 @@ function init(root, soft = false) {
                     steps = rt.steps; info = rt.info;
                 }
                 const total = steps.reduce((s, st) => s + moveSeconds(pt.speed, st) + st.holdMs / 1000, 0);
-                const ts = Math.max(1, Math.round(total / 11));
+                const ts = Math.max(1, Math.round(total / 6));
                 await setSwitch('fly', true);
                 const sec = Math.round(total);
                 show(`Flying ${pt.name}${info}, about ${sec / 60 | 0}:${String(sec % 60).padStart(2, '0')} min${pt.build && !pt.corridor ? ' (area: Settings > PSDK)' : ''}`);
@@ -684,7 +693,7 @@ function init(root, soft = false) {
                 val.fly = false; refresh();                           // the switch flips back off
                 await wait(1.6);
                 drawPath(null); clearTrail();
-                if (pt.corridor) await moveTo(HOME, 2.5, 0);
+                if (pt.corridor) await moveVia([AISLE_IN[1], AISLE_IN[0], HOME], 2.5, 0);   // back out of the aisle, not through a rack
             }
             showSettings(false);
 
@@ -697,9 +706,9 @@ function init(root, soft = false) {
             {   // the pilot flies at the rack; the assist only says what it would do
                 let warned = false;
                 await run((dt) => {
-                    const d = frontDistance();
+                    const d = ahead();
                     if (!warned && d < 4.2) { warned = true; fx.sense = 2; show('Watch only - would act: take control'); }
-                    const v = d > 3 ? 1.4 : Math.max(0, (d - 1.6) / 1.4) * 1.4;     // the pilot brakes late
+                    const v = (d > 3 ? 1 : Math.max(0, (d - 1.6) / 1.4)) * 1.4 / PACE;     // the pilot brakes late
                     state.pos.addScaledVector(fwdOf(state.yaw, v1), v * dt);
                     return d < 1.65;
                 });
@@ -709,11 +718,11 @@ function init(root, soft = false) {
             await pickList('assist', 2);
             show('Obstacle assist: On');
             {   // the same approach; this time the assist takes control and brakes
-                let braking = false, v = 1.4;
+                let braking = false, v = 1.4 / PACE;
                 await run((dt) => {
-                    const d = frontDistance();
+                    const d = ahead();
                     if (!braking && d < 4.2) { braking = true; fx.sense = 2; W.assist.el.classList.add('active'); }
-                    if (braking) v = Math.max(0, v - 2.2 * dt);
+                    if (braking) v = Math.max(0, v - 2.2 / PACE * dt);
                     state.pos.addScaledVector(fwdOf(state.yaw, v1), v * dt);
                     return braking && v === 0;
                 });
