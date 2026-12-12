@@ -469,10 +469,11 @@ function init(root) {
             r.append(a, b); settings.append(r);
         }
     }
-    function popAt(key) {                                        // pop-out next to a widget, like Pilot 2's
-        const el = W[key].el;
-        pop.style.top = `${el.offsetTop + panel.offsetTop + el.offsetHeight / 2}px`;
-        pop.style.right = `${panel.offsetWidth + 14}px`;
+    function popAt(key) {                                        // pop-out next to a widget, like Pilot 2's, kept inside the view
+        const u = ui.getBoundingClientRect(), r = W[key].el.getBoundingClientRect(), p = panel.getBoundingClientRect();
+        const h = pop.offsetHeight, y = r.top + r.height / 2 - u.top;
+        pop.style.top = `${Math.min(Math.max(y, h / 2 + 4), u.height - h / 2 - 4)}px`;
+        pop.style.right = `${u.right - p.left + 8}px`;
     }
     function hidePop() { pop.classList.remove('on'); }
 
@@ -492,13 +493,13 @@ function init(root) {
     async function pickList(key, index) {                       // open the list, move to the item, close
         await tap(key);
         const items = W[key].items;
-        popAt(key);
         pop.className = 'fd-pop on list';
         pop.replaceChildren(...items.map((it, i) => {
             const row = document.createElement('div'); row.className = 'fd-item' + (i === val[key] ? ' sel' : '');
             const im = document.createElement('img'); im.src = ICON + it.icon + (i === val[key] ? '_select' : '_unselect') + '.png'; im.alt = '';
             const s = document.createElement('span'); s.textContent = it.name; row.append(im, s); return row;
         }));
+        popAt(key);
         await wait(0.8);
         [...pop.children].forEach((row, i) => {
             row.classList.toggle('sel', i === index);
@@ -509,10 +510,10 @@ function init(root) {
     }
     async function slide(key, to) {
         await tap(key);
-        popAt(key);
         pop.className = 'fd-pop on scale';
         pop.innerHTML = '<div class="fd-track"><div class="fd-fill"></div><div class="fd-knob"></div></div><span class="fd-num"></span>';
         const fill = pop.querySelector('.fd-fill'), knob = pop.querySelector('.fd-knob'), num = pop.querySelector('.fd-num');
+        popAt(key);
         const from = val[key];
         const paint = (v) => { fill.style.width = `${v}%`; knob.style.left = `${v}%`; num.textContent = `${Math.round(v)} · ${v ? (Math.round(v) * 0.1).toFixed(1) + ' s' : 'off'}`; };
         paint(from);
