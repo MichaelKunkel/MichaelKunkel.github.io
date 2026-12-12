@@ -532,6 +532,7 @@ nav a:hover {
     border-radius: 10px;
     background: rgba(20, 22, 26, 0.55);
     backdrop-filter: blur(4px);
+    pointer-events: auto;
 }
 
 .fd-w {
@@ -541,6 +542,13 @@ nav a:hover {
     border-radius: 7px;
     background: rgba(255, 255, 255, 0.92);
     transition: transform 0.15s, box-shadow 0.2s;
+    cursor: pointer;
+    outline: none;
+}
+
+.fd-w:hover,
+.fd-w:focus-visible {
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.7);
 }
 
 .fd-w img {
@@ -583,10 +591,12 @@ nav a:hover {
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
     opacity: 0;
     transition: opacity 0.2s;
+    pointer-events: none;
 }
 
 .fd-pop.on {
     opacity: 1;
+    pointer-events: auto;
 }
 
 .fd-item {
@@ -596,6 +606,17 @@ nav a:hover {
     padding: 2px 8px 2px 2px;
     border-radius: 6px;
     white-space: nowrap;
+    width: 100%;
+    border: none;
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+button.fd-item:hover {
+    background: rgba(45, 140, 255, 0.08);
 }
 
 .fd-item img {
@@ -622,6 +643,15 @@ nav a:hover {
     height: 4px;
     border-radius: 2px;
     background: #cfd3d9;
+    cursor: pointer;
+    touch-action: none;
+}
+
+.fd-track::before {
+    /* a bigger area to grab than the thin bar */
+    content: "";
+    position: absolute;
+    inset: -12px -8px;
 }
 
 .fd-fill {
@@ -762,6 +792,12 @@ nav a:hover {
     margin: 2px 0 0;
     font-size: 14px;
     color: var(--muted-text);
+}
+
+.fd-caption .fd-hint {
+    margin: 6px 0 0;
+    font-size: 12px;
+    color: #8fc2ff;
 }
 
 @media (max-width: 600px) {
