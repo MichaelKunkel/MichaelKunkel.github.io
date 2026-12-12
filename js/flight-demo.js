@@ -449,14 +449,14 @@ function init(root) {
         float.replaceChildren(...msgs.map((m, i) => { const p = document.createElement('p'); p.textContent = m; if (i < msgs.length - 1) p.className = 'old'; return p; }));
         float.classList.add('on');
     }
-    function chapter(i, user = false) {
+    function chapter(i) {
         const [title, text] = CHAPTERS[i];
         caption.replaceChildren();
+        const dots = document.createElement('div'); dots.className = 'fd-dots';
+        CHAPTERS.forEach((_, k) => { const d = document.createElement('span'); if (k === i) d.className = 'on'; else if (k < i) d.className = 'done'; dots.append(d); });
         const t = document.createElement('p'); t.className = 'fd-title'; t.textContent = title;
         const p = document.createElement('p'); p.className = 'fd-text'; p.textContent = text;
-        const h = document.createElement('p'); h.className = 'fd-hint';
-        h.textContent = user ? `Your turn · the tour carries on after ${RESUME_S} s without a click` : 'Click any control on the panel to try it yourself';
-        caption.append(t, p, h);
+        caption.append(dots, t, p);
     }
     function speedBadge(x) { badge.textContent = x > 1 ? `${x}× speed` : ''; badge.classList.toggle('on', x > 1); }
     function showSettings(on, length = AREA.length) {
@@ -508,27 +508,37 @@ function init(root) {
         val[key] = index; refresh();
         await wait(0.9); hidePop(); await release(key, 0.2);
     }
+    async function slide(key, to) {
+        await tap(key);
+        pop.className = 'fd-pop on scale';
+        pop.innerHTML = '<div class="fd-track"><div class="fd-fill"></div><div class="fd-knob"></div></div><span class="fd-num"></span>';
+        const fill = pop.querySelector('.fd-fill'), knob = pop.querySelector('.fd-knob'), num = pop.querySelector('.fd-num');
+        popAt(key);
+        const from = val[key];
+        const paint = (v) => { fill.style.width = `${v}%`; knob.style.left = `${v}%`; num.textContent = `${Math.round(v)} · ${v ? (Math.round(v) * 0.1).toFixed(1) + ' s' : 'off'}`; };
+        paint(from);
+        await wait(0.4);
+        let t = 0;
+        await run((dt) => { t = Math.min(1, t + dt / 1.0); const v = from + (to - from) * (t * t * (3 - 2 * t)); paint(v); val[key] = Math.round(v); refresh(); return t >= 1; });
+        await wait(0.8); hidePop(); await release(key, 0.2);
+    }
 
     /* ------------------------------------------------- what the aircraft and sensors do */
     const fx = { flash: 0, pictureEvery: 0, pictureNext: 0, frontLidar: 0, frontRays: 0, l3: false, gimbalSteps: null, gimbalSpeed: 0, gimbalIdx: 0, gimbalHold: 0, gimbalScale: 1, sense: 0 };
     function picture() { fx.flash = 1; }
-    const wrapYaw = () => { state.yaw = Math.atan2(Math.sin(state.yaw), Math.cos(state.yaw)); };
-    function moveTo(target, speed, yawTo = state.yaw, m = null) {  // pilot flying: smooth start and stop
-        wrapYaw();
+    function moveTo(target, speed, yawTo = state.yaw) {          // pilot flying: smooth start and stop
         const p0 = state.pos.clone(), y0 = state.yaw, d = p0.distanceTo(target);
         const T = Math.max(d / speed, Math.abs(yawTo - y0) / (60 * DEG), 0.6);
         let t = 0;
         return run((dt) => {
-            if (m && m.cancelled) return true;
             t = Math.min(1, t + dt / T); const s = t * t * (3 - 2 * t);
             state.pos.lerpVectors(p0, target, s); state.yaw = y0 + (yawTo - y0) * s;
             return t >= 1;
         });
     }
-    function flySteps(pattern, steps, timeScale, m = null) {     // the pattern, step by step, at its speed
+    function flySteps(pattern, steps, timeScale) {               // the pattern, step by step, at its speed
         return new Promise(async (resolve) => {
             for (const st of steps) {
-                if (m && m.cancelled) break;
                 const T = moveSeconds(pattern.speed, st);
                 const p0 = state.pos.clone(), y0 = state.yaw;
                 const d = fwdOf(y0).multiplyScalar(st.f).add(rightOf(y0).multiplyScalar(st.r)).add(new THREE.Vector3(0, st.u, 0));
@@ -539,16 +549,13 @@ function init(root) {
                 }
                 let t = 0;
                 await run((dt) => {
-                    if (m && m.cancelled) return true;                // switch off: stop at once, hover
                     t = Math.min(frac, t + dt * timeScale / T);
                     state.pos.copy(p0).addScaledVector(d, t); state.yaw = y0 + st.yaw * DEG * t;
                     return t >= frac;
                 });
-                if (m && m.cancelled) break;
                 if (frac < 1) show(`Obstacle ahead ${frontDistance().toFixed(1)} m - end of the move`);
                 if (st.holdMs) await wait(st.holdMs / 1000 / timeScale);
             }
-            wrapYaw();
             resolve();
         });
     }
@@ -568,49 +575,9 @@ function init(root) {
     function stopTrail() { trailOn = false; }
     function clearTrail() { trailN = 0; trailOn = false; trailGeo.setDrawRange(0, 0); }
 
-    const CORRIDOR_START = new THREE.Vector3(6.8, HOVER, 6.5), ASSIST_START = new THREE.Vector3(-2.5, HOVER, 2);
-    const AREA_PATTERN = (pt) => pt.build && !pt.corridor;
-    function plan(pt) {                                           // the steps and the "Flying ..." line, as acis_flight.c makes them
-        let steps = pt.steps, info = '';
-        if (pt.build) {
-            const rt = { steps: [], f: 0, s: 0, side: AREA.left ? -1 : 1, full: false, info: `: ${AREA.length} x ${AREA.width} m on the ${AREA.left ? 'left' : 'right'}` };
-            pt.build(rt, pt.corridor ? { ...AREA, length: 20 } : AREA);
-            steps = rt.steps; info = rt.info;
-        }
-        const total = steps.reduce((s, st) => s + moveSeconds(pt.speed, st) + st.holdMs / 1000, 0);
-        const sec = Math.round(total);
-        const msg = `Flying ${pt.name}${info}, about ${sec / 60 | 0}:${String(sec % 60).padStart(2, '0')} min${AREA_PATTERN(pt) ? ' (area: Settings > PSDK)' : ''}`;
-        return { steps, msg, ts: Math.max(1, Math.round(total / 11)) };
-    }
-    function settingsFor(pt) {
-        if (pt.corridor) showSettings(true, 20); else showSettings(AREA_PATTERN(pt));
-    }
-    function approachWatch(m = null) {                            // the pilot flies at the rack; the assist only says what it would do
-        let warned = false;
-        return run((dt) => {
-            if (m && m.cancelled) return true;
-            const d = frontDistance();
-            if (!warned && d < 4.2) { warned = true; fx.sense = 2; show('Watch only - would act: take control'); }
-            const v = d > 3 ? 1.4 : Math.max(0, (d - 1.6) / 1.4) * 1.4;     // the pilot brakes late
-            state.pos.addScaledVector(fwdOf(state.yaw, v1), v * dt);
-            return d < 1.65;
-        });
-    }
-    function approachOn(m = null) {                               // the same approach; the assist takes control and brakes
-        let braking = false, v = 1.4;
-        return run((dt) => {
-            if (m && m.cancelled) return true;
-            const d = frontDistance();
-            if (!braking && d < 4.2) { braking = true; fx.sense = 2; W.assist.el.classList.add('active'); }
-            if (braking) v = Math.max(0, v - 2.2 * dt);
-            state.pos.addScaledVector(fwdOf(state.yaw, v1), v * dt);
-            return braking && v === 0;
-        });
-    }
-
     /* ------------------------------------------------- the tour */
     function reset() {
-        state.gYaw = state.gPitch = 0;
+        state.pos.copy(HOME); state.yaw = 0; state.gYaw = state.gPitch = 0;
         Object.assign(val, { record: false, rate: 10, l3: false, gimbal: 0, flight: 0, fly: false, assist: 0 });
         Object.assign(fx, { pictureEvery: 0, frontLidar: 0, l3: false, gimbalSteps: null, sense: 0 });
         msgs.length = 0; float.replaceChildren(); float.classList.remove('on');
@@ -618,176 +585,127 @@ function init(root) {
         for (const k in W) W[k].el.classList.remove('active', 'tap');
     }
 
-    // The tour shows one thing, over and over: the Lawnmower pattern picked in the list and flown with the
-    // Fly Pattern switch. Every other control is there for the visitor to click.
-    const TOUR_PATTERN = FLIGHT.findIndex((p) => p.name === 'Lawnmower');
     async function tour() {
         for (;;) {
             reset();
-            chapter(5);
-            if (state.pos.distanceTo(HOME) > 0.05 || Math.abs(state.yaw) > 0.01) await moveTo(HOME, 2, 0);
-            await wait(1);
-            const pt = FLIGHT[TOUR_PATTERN];
-            settingsFor(pt);
-            await pickList('flight', TOUR_PATTERN);
-            const { steps, msg, ts } = plan(pt);
-            await setSwitch('fly', true);
-            show(msg);
-            drawPath(steps); startTrail(); speedBadge(ts);
-            await flySteps(pt, steps, ts);
-            speedBadge(1); stopTrail();
-            show(`Pattern ${pt.name}: done, hovering`);
-            val.fly = false; refresh();                               // the switch flips back off
-            await wait(3);
-        }
-    }
-
-    /* ------------------------------------------------- the visitor's turn: every widget works when clicked */
-    const CH = { capture: 0, record: 1, rate: 2, l3: 3, gimbal: 4, flight: 5, fly: 5, assist: 6 };
-    const RESUME_S = 30;
-    let tourOn = false, simOn = !reduceMotion, lastUser = -Infinity, motion = null, popKey = null;
-    function newMotion() {                                       // a new flight cancels the one before
-        if (motion) motion.cancelled = true;
-        motion = { cancelled: false };
-        drawPath(null); clearTrail(); speedBadge(1);
-        return motion;
-    }
-    function takeOver() {
-        lastUser = simT; simOn = true;                          // with reduced motion, clicks still work
-        if (!tourOn) return;
-        tourOn = false;
-        waiters.length = 0; tasks.length = 0;                    // the tour stops where it is
-        reset();
-        clearHits();
-    }
-    function userCaption(key) {
-        chapter(CH[key], true);
-    }
-    function applyRecording() {
-        fx.pictureEvery = val.record ? val.rate * 0.1 : 0; fx.pictureNext = 0;
-        fx.frontLidar = val.record ? Infinity : 0;
-    }
-    function closePop() { hidePop(); if (popKey) W[popKey].el.classList.remove('active'); popKey = null; }
-    function press(key) {
-        takeOver();
-        userCaption(key);
-        const el = W[key].el;
-        el.classList.add('tap'); setTimeout(() => el.classList.remove('tap'), 150);
-        if (popKey && popKey !== key) closePop();
-        switch (key) {
-            case 'capture':
-                show('capture requested'); picture(); fx.frontLidar = Math.max(fx.frontLidar, 3.8);
-                el.classList.add('active'); setTimeout(() => el.classList.remove('active'), 600);
-                break;
-            case 'record': val.record = !val.record; applyRecording(); break;
-            case 'l3':
-                val.l3 = !val.l3; fx.l3 = val.l3;
-                if (val.l3) { show('L3 recording + sweep'); startGimbal(val.gimbal, 1); } else fx.gimbalSteps = null;
-                break;
-            case 'fly': val.fly ? stopPattern() : flyPattern(); break;
-            case 'rate': popKey === key ? closePop() : openSlider(); break;
-            default: popKey === key ? closePop() : openList(key);
-        }
-        refresh();
-    }
-    function openList(key) {
-        const items = W[key].items;
-        popKey = key; W[key].el.classList.add('active');
-        pop.className = 'fd-pop on list';
-        pop.replaceChildren(...items.map((it, i) => {
-            const row = document.createElement('button'); row.type = 'button'; row.className = 'fd-item' + (i === val[key] ? ' sel' : '');
-            const im = document.createElement('img'); im.src = ICON + it.icon + (i === val[key] ? '_select' : '_unselect') + '.png'; im.alt = '';
-            const s = document.createElement('span'); s.textContent = it.name; row.append(im, s);
-            row.addEventListener('click', () => { closePop(); choose(key, i); });
-            return row;
-        }));
-        popAt(key);
-    }
-    function choose(key, i) {
-        takeOver(); userCaption(key);
-        val[key] = i; refresh();
-        if (key === 'gimbal') {
-            show(`Gimbal pattern: ${GIMBAL[i].name}`);
-            if (val.l3) startGimbal(i, 1);
-        } else if (key === 'flight') {
-            settingsFor(FLIGHT[i]);
-        } else if (key === 'assist') {
-            show(`Obstacle assist: ${ASSIST[i].name}`);
-            if (i) assistDemo(i); else { if (motion && motion.assist) motion.cancelled = true; fx.sense = 0; W.assist.el.classList.remove('active'); }
-        }
-    }
-    function openSlider() {
-        popKey = 'rate'; W.rate.el.classList.add('active');
-        pop.className = 'fd-pop on scale';
-        pop.innerHTML = '<div class="fd-track"><div class="fd-fill"></div><div class="fd-knob"></div></div><span class="fd-num"></span>';
-        const track = pop.querySelector('.fd-track'), fill = pop.querySelector('.fd-fill'), knob = pop.querySelector('.fd-knob'), num = pop.querySelector('.fd-num');
-        const paint = (v) => { fill.style.width = `${v}%`; knob.style.left = `${v}%`; num.textContent = `${v} · ${v ? (v * 0.1).toFixed(1) + ' s' : 'off'}`; };
-        const set = (ev) => {
-            const r = track.getBoundingClientRect();
-            const v = Math.round(THREE.MathUtils.clamp((ev.clientX - r.left) / r.width, 0, 1) * 100);
-            if (v !== val.rate) { val.rate = v; refresh(); if (val.record) fx.pictureEvery = v * 0.1; }
-            paint(v); lastUser = simT;
-        };
-        track.addEventListener('pointerdown', (ev) => { track.setPointerCapture(ev.pointerId); set(ev); });
-        track.addEventListener('pointermove', (ev) => { if (track.hasPointerCapture(ev.pointerId)) set(ev); });
-        paint(val.rate);
-        popAt('rate');
-    }
-    async function flyPattern() {
-        const i = val.flight, pt = FLIGHT[i];
-        val.fly = true; refresh();
-        const m = newMotion(); fx.sense = val.assist ? 1 : 0;
-        settingsFor(pt);
-        // a shortcut for the demo: the aircraft first goes to where this pattern fits in the warehouse
-        await moveTo(pt.corridor ? CORRIDOR_START : HOME, 2.5, 0, m);
-        if (!m.cancelled) {
-            const { steps, msg, ts } = plan(pt);
-            show(msg);
-            drawPath(pt.corridor ? null : steps); startTrail(); speedBadge(ts);
-            await flySteps(pt, steps, ts, m);
-            stopTrail(); speedBadge(1);
-        }
-        if (m.stoppedBySwitch || !m.cancelled) show(`Pattern ${pt.name}: ${m.cancelled ? 'stopped' : 'done, hovering'}`);
-        if (motion === m) { val.fly = false; refresh(); }                  // the switch flips back off
-        await wait(1.6);
-        if (motion === m) { drawPath(null); clearTrail(); motion = null; }
-    }
-    function stopPattern() {
-        if (motion) { motion.cancelled = true; motion.stoppedBySwitch = true; }
-        val.fly = false;
-    }
-    async function assistDemo(i) {
-        if (val.fly) { val.fly = false; if (motion) { motion.cancelled = true; motion.stoppedBySwitch = true; } }
-        const m = newMotion(); m.assist = true;
-        fx.sense = 1;
-        await moveTo(ASSIST_START, 2, 0, m);
-        if (m.cancelled) return;
-        if (i === 1) {
-            await approachWatch(m);
-            if (m.cancelled) return;
+            // 1 Capture All
+            chapter(0);
             await wait(1.2);
-        } else {
-            await approachOn(m);
-            if (m.cancelled) return;
+            await tap('capture');
+            show('capture requested');
+            picture(); fx.frontLidar = 3.8;
+            await release('capture');
+            await wait(4.5);
+
+            // 2 Start/Stop Recording, 3 Picture Rate
+            chapter(1);
+            await setSwitch('record', true);
+            fx.pictureEvery = val.rate * 0.1; fx.pictureNext = 0; fx.frontLidar = Infinity;
+            await moveTo(new THREE.Vector3(-6.5, HOVER, 1.5), 0.8);
+            await wait(1);
+            chapter(2);
+            await slide('rate', 4); fx.pictureEvery = val.rate * 0.1;
+            await moveTo(new THREE.Vector3(-4, HOVER, 1.5), 0.8, 70 * DEG);
+            await slide('rate', 25); fx.pictureEvery = val.rate * 0.1;
+            await moveTo(new THREE.Vector3(-4, HOVER, 3.5), 0.8, 0);
+            await wait(1);
+            await setSwitch('record', false);
+            fx.pictureEvery = 0; fx.frontLidar = 0;
+            await moveTo(HOME, 1.2);
+            clearHits();
+
+            // 4 Payload Lidar Record, 5 Gimbal Pattern
+            chapter(3);
+            await setSwitch('l3', true);
+            show('L3 recording + sweep');
+            fx.l3 = true; startGimbal(0, 1);
+            await moveTo(new THREE.Vector3(-4.5, HOVER + 0.6, 0), 0.6, -30 * DEG);
+            await wait(5);
+            chapter(4);
+            for (const [i, ts, secs] of [[1, 2, 9], [2, 2.5, 10], [3, 1.5, 8]]) {
+                await pickList('gimbal', i);
+                show(`Gimbal pattern: ${GIMBAL[i].name}`);
+                startGimbal(i, ts); speedBadge(ts);
+                await wait(secs);
+            }
+            speedBadge(1);
+            await setSwitch('l3', false);
+            fx.l3 = false; fx.gimbalSteps = null;
+            await moveTo(HOME, 1.2, 0);
+            await wait(1.5);
+            clearHits();
+
+            // 6 Flight Pattern + Fly Pattern
+            chapter(5);
+            for (let i = 0; i < FLIGHT.length; i++) {
+                const pt = FLIGHT[i];
+                if (pt.corridor) {                                   // the pilot puts it at the end of the aisle
+                    showSettings(true, 20);
+                    await moveTo(new THREE.Vector3(6.8, HOVER, 6.5), 2.5, 0);
+                } else showSettings(['Square', 'Lawnmower', 'Crosshatch'].includes(pt.name));
+                await pickList('flight', i);
+                let steps = pt.steps, info = '';
+                if (pt.build) {
+                    const rt = { steps: [], f: 0, s: 0, side: AREA.left ? -1 : 1, full: false, info: `: ${AREA.length} x ${AREA.width} m on the ${AREA.left ? 'left' : 'right'}` };
+                    pt.build(rt, pt.corridor ? { ...AREA, length: 20 } : AREA);
+                    steps = rt.steps; info = rt.info;
+                }
+                const total = steps.reduce((s, st) => s + moveSeconds(pt.speed, st) + st.holdMs / 1000, 0);
+                const ts = Math.max(1, Math.round(total / 11));
+                await setSwitch('fly', true);
+                const sec = Math.round(total);
+                show(`Flying ${pt.name}${info}, about ${sec / 60 | 0}:${String(sec % 60).padStart(2, '0')} min${pt.build && !pt.corridor ? ' (area: Settings > PSDK)' : ''}`);
+                drawPath(pt.corridor ? null : steps); startTrail(); speedBadge(ts);
+                await flySteps(pt, steps, ts);
+                speedBadge(1); stopTrail();
+                show(`Pattern ${pt.name}: done, hovering`);
+                val.fly = false; refresh();                           // the switch flips back off
+                await wait(1.6);
+                drawPath(null); clearTrail();
+                if (pt.corridor) await moveTo(HOME, 2.5, 0);
+            }
+            showSettings(false);
+
+            // 7 Obstacle Assist
+            chapter(6);
+            await moveTo(new THREE.Vector3(-2.5, HOVER, 2), 2, 0);
+            await pickList('assist', 1);
+            show('Obstacle assist: Watch only');
+            fx.sense = 1;
+            {   // the pilot flies at the rack; the assist only says what it would do
+                let warned = false;
+                await run((dt) => {
+                    const d = frontDistance();
+                    if (!warned && d < 4.2) { warned = true; fx.sense = 2; show('Watch only - would act: take control'); }
+                    const v = d > 3 ? 1.4 : Math.max(0, (d - 1.6) / 1.4) * 1.4;     // the pilot brakes late
+                    state.pos.addScaledVector(fwdOf(state.yaw, v1), v * dt);
+                    return d < 1.65;
+                });
+            }
+            await wait(1.2); fx.sense = 1;
+            await moveTo(new THREE.Vector3(-2.5, HOVER, 2), 1.5, 0);
+            await pickList('assist', 2);
+            show('Obstacle assist: On');
+            {   // the same approach; this time the assist takes control and brakes
+                let braking = false, v = 1.4;
+                await run((dt) => {
+                    const d = frontDistance();
+                    if (!braking && d < 4.2) { braking = true; fx.sense = 2; W.assist.el.classList.add('active'); }
+                    if (braking) v = Math.max(0, v - 2.2 * dt);
+                    state.pos.addScaledVector(fwdOf(state.yaw, v1), v * dt);
+                    return braking && v === 0;
+                });
+            }
             await wait(1.8);
-            if (m.cancelled) return;
             show('You took control - the assist waits until the obstacle is 2 m further away');
-            W.assist.el.classList.remove('active');
+            W.assist.el.classList.remove('active'); fx.sense = 1;
+            await moveTo(state.pos.clone().add(new THREE.Vector3(0, 0, 2.5)), 0.8);
+            await wait(2);
+            fx.sense = 0;
+            await moveTo(HOME, 2, 0);
+            await wait(2.5);
         }
-        if (motion === m) fx.sense = 1;
-        await moveTo(state.pos.clone().add(new THREE.Vector3(0, 0, 2.5)), 0.8, state.yaw, m);
-        if (motion === m) motion = null;
     }
-    for (const k in W) {
-        const el = W[k].el;
-        el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', W[k].name);
-        el.addEventListener('click', () => press(k));
-        el.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); press(k); } });
-    }
-    document.addEventListener('pointerdown', (ev) => {           // a tap anywhere else closes a list or the slider
-        if (popKey && !pop.contains(ev.target) && !panel.contains(ev.target)) closePop();
-    });
-    function startTour() { tourOn = true; motion = null; closePop(); tour(); }
 
     function startGimbal(i, timeScale) {
         fx.gimbalSteps = GIMBAL[i].steps; fx.gimbalSpeed = GIMBAL[i].speed; fx.gimbalIdx = 0; fx.gimbalHold = 0; fx.gimbalScale = timeScale;
@@ -816,9 +734,8 @@ function init(root) {
     renderer.setAnimationLoop((now) => {
         const dt = Math.max(0, Math.min((now - last) / 1000, 0.05)); last = now;
         if (!visible) return;
-        if (simOn) {
+        if (!reduceMotion) {
             simT += dt;
-            if (!tourOn && !reduceMotion && simT - lastUser > RESUME_S && !tasks.length && !popKey) startTour();
             for (let i = waiters.length - 1; i >= 0; i--) if (waiters[i].t <= simT) { const w = waiters.splice(i, 1)[0]; w.res(); }
             for (let i = tasks.length - 1; i >= 0; i--) if (tasks[i].update(dt)) { const t = tasks.splice(i, 1)[0]; t.res(); }
             gimbalUpdate(dt);
@@ -894,8 +811,9 @@ function init(root) {
     if (reduceMotion) {
         chapter(5);
         caption.querySelector('.fd-text').textContent = 'The Pilot 2 panel of the Manifold 3 app: capture, recording, picture rate, L3 lidar, gimbal and flight patterns, obstacle assist.';
+        caption.querySelector('.fd-dots').remove();
     } else {
-        startTour();
+        tour();
     }
 }
 
