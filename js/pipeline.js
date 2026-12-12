@@ -45,7 +45,10 @@ function buildPipeline(root) {
         if (!reduceMotion) {
             const g = el('g', { class: `pl-pulses ${kind}` }, svg);
             for (let k = 0; k < 2; k++) {
-                const dot = el('circle', { r: 2.6 }, g);
+                // a soft halo circle instead of a CSS drop-shadow: filters on moving dots are redrawn every frame
+                const dot = el('g', {}, g);
+                el('circle', { r: 6, class: 'pl-halo' }, dot);
+                el('circle', { r: 2.6 }, dot);
                 el('animateMotion', {
                     dur: `${(1.6 + Math.random() * 0.8).toFixed(2)}s`,
                     begin: `${(k * 0.9 + Math.random() * 0.5).toFixed(2)}s`,
@@ -84,6 +87,13 @@ function buildPipeline(root) {
             const isInput = l.ends.length === 1;
             if (isInput ? inputs.includes(l.ends[0]) : outputs.includes(l.ends[0])) l.path.classList.add('pl-on');
         });
+    }
+
+    // the dots only move while the diagram is on screen
+    if (!reduceMotion && svg.pauseAnimations) {
+        new IntersectionObserver((entries) => {
+            if (entries.some((e) => e.isIntersecting)) svg.unpauseAnimations(); else svg.pauseAnimations();
+        }).observe(svg);
     }
 
     Object.entries(nodes).forEach(([id, g]) => {

@@ -183,6 +183,7 @@ function initScan(root, buf) {
     camera.position.set(35, 39, 35);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
+    controls.dampingFactor = 0.1;                     // same glide at 30 fps as the default 0.05 at 60
     controls.minDistance = 4;
     controls.maxDistance = 140;
     controls.target.set(0, 0, 0);
@@ -243,18 +244,22 @@ function initScan(root, buf) {
     });
 
     // Colour by height (blue floor -> red ceiling), a little brighter where the return was strong
-    const color = new Float32Array(count * 3);
+    const color = new Uint8Array(count * 3);                // 8-bit colour: a third of the GPU traffic of floats
     const c = new THREE.Color();
     for (let i = 0; i < count; i++) {
         const t = THREE.MathUtils.clamp((position[i * 3 + 1] + 0.2) / 2.4, 0, 1);
         c.setHSL(0.62 - t * 0.62, 0.7, 0.42 + 0.18 * Math.min(intensity[i] / 120, 1));
-        color[i * 3] = c.r; color[i * 3 + 1] = c.g; color[i * 3 + 2] = c.b;
+        color[i * 3] = Math.round(c.r * 255); color[i * 3 + 1] = Math.round(c.g * 255); color[i * 3 + 2] = Math.round(c.b * 255);
     }
     // state: 0 unseen, 128 seen, up to 255 just hit (glows, then settles back to 128)
     const state = new Uint8Array(count).fill(reduceMotion ? 128 : 0);
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(position, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(color, 3));
+    // the GPU gets positions as 16-bit millimetres (the file's own format), scaled to metres in the shader;
+    // the float copy stays in JS for the scan
+    const mm = new Int16Array(count * 3);
+    for (let k = 0; k < count * 3; k++) mm[k] = Math.round(position[k] * 1000);
+    geo.setAttribute('position', new THREE.BufferAttribute(mm, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(color, 3, true));
     const stateAttr = new THREE.BufferAttribute(state, 1, true);
     geo.setAttribute('state', stateAttr);
     const mat = new THREE.ShaderMaterial({
@@ -268,7 +273,7 @@ function initScan(root, buf) {
                 if (state < 0.01) {                           // not scanned yet (invisible anyway): skip it before the rasteriser
                     gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vColor = vec3(0.0); vAlpha = 0.0; return;
                 }
-                vec4 mv = modelViewMatrix * vec4(position, 1.0);
+                vec4 mv = modelViewMatrix * vec4(position * 0.001, 1.0);
                 gl_Position = projectionMatrix * mv;
                 float glow = clamp((state - 0.5) * 2.0, 0.0, 1.0);
                 gl_PointSize = min(max(0.035 * scale / -mv.z, 1.0) * (1.0 + glow * 0.5), 7.0);   // ~3.5 cm points (the cloud is on a 3 cm grid), never under 1 px
@@ -284,7 +289,9 @@ function initScan(root, buf) {
             }`,
         uniforms: { scale: { value: 220 }, fade: { value: 1 } },
     });
-    scene.add(new THREE.Points(geo, mat));
+    const cloudPoints = new THREE.Points(geo, mat);
+    cloudPoints.frustumCulled = false;                        // its bounds would be in mm; it is always in view anyway
+    scene.add(cloudPoints);
 
     const { group: drone, rotors } = makeDrone();
     scene.add(drone);
@@ -597,17 +604,21 @@ function initScan(root, buf) {
         const fps = winFrames * 1000 / (now - winStart);
         winStart = now; winFrames = 0;
         if (windows++ === 0) return;                              // the first window still has start-up work in it
-        if (fps < 40 && dpr > 0.75) {
+        if (fps < 24 && dpr > 0.75) {                             // drawing is capped at 30 fps, so below 24 it is struggling
             dpr = Math.max(0.75, dpr - 0.25);
             renderer.setPixelRatio(dpr);
             resize();
         }
     }
+    // Drawn at most 30 times a second: half the GPU and main-thread work of 60, and the motion is slow anyway
+    // (everything steps by the real time between draws, so speeds don't change)
+    const FRAME_MS = 30;
     let last = performance.now();
     renderer.setAnimationLoop((now) => {
+        if (!visible) { winStart = -1; last = now; return; }
+        if (now - last < FRAME_MS) return;
         const dt = Math.max(0, Math.min((now - last) / 1000, 0.05));   // rAF time can trail performance.now()
         last = now;
-        if (!visible) { winStart = -1; return; }
         adaptResolution(now);
         if (!reduceMotion) {
             if (fading > 0) {

@@ -315,12 +315,14 @@ body.theme-grid::before {
 
 .pl-pulses circle {
     fill: #7fd4ff;
-    filter: drop-shadow(0 0 4px #7fd4ff);
 }
 
 .pl-pulses.out circle {
     fill: #ffd27f;
-    filter: drop-shadow(0 0 4px #ffd27f);
+}
+
+.pl-pulses .pl-halo {
+    opacity: 0.22;
 }
 
 svg.pl-dim .pl-node:not(.pl-on),
