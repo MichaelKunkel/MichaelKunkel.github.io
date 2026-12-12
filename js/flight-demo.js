@@ -452,13 +452,11 @@ function init(root) {
     function chapter(i, user = false) {
         const [title, text] = CHAPTERS[i];
         caption.replaceChildren();
-        const dots = document.createElement('div'); dots.className = 'fd-dots';
-        CHAPTERS.forEach((_, k) => { const d = document.createElement('span'); if (k === i) d.className = 'on'; else if (k < i && !user) d.className = 'done'; dots.append(d); });
         const t = document.createElement('p'); t.className = 'fd-title'; t.textContent = title;
         const p = document.createElement('p'); p.className = 'fd-text'; p.textContent = text;
         const h = document.createElement('p'); h.className = 'fd-hint';
         h.textContent = user ? `Your turn · the tour carries on after ${RESUME_S} s without a click` : 'Click any control on the panel to try it yourself';
-        caption.append(dots, t, p, h);
+        caption.append(t, p, h);
     }
     function speedBadge(x) { badge.textContent = x > 1 ? `${x}× speed` : ''; badge.classList.toggle('on', x > 1); }
     function showSettings(on, length = AREA.length) {
@@ -509,20 +507,6 @@ function init(root) {
         });
         val[key] = index; refresh();
         await wait(0.9); hidePop(); await release(key, 0.2);
-    }
-    async function slide(key, to) {
-        await tap(key);
-        pop.className = 'fd-pop on scale';
-        pop.innerHTML = '<div class="fd-track"><div class="fd-fill"></div><div class="fd-knob"></div></div><span class="fd-num"></span>';
-        const fill = pop.querySelector('.fd-fill'), knob = pop.querySelector('.fd-knob'), num = pop.querySelector('.fd-num');
-        popAt(key);
-        const from = val[key];
-        const paint = (v) => { fill.style.width = `${v}%`; knob.style.left = `${v}%`; num.textContent = `${Math.round(v)} · ${v ? (Math.round(v) * 0.1).toFixed(1) + ' s' : 'off'}`; };
-        paint(from);
-        await wait(0.4);
-        let t = 0;
-        await run((dt) => { t = Math.min(1, t + dt / 1.0); const v = from + (to - from) * (t * t * (3 - 2 * t)); paint(v); val[key] = Math.round(v); refresh(); return t >= 1; });
-        await wait(0.8); hidePop(); await release(key, 0.2);
     }
 
     /* ------------------------------------------------- what the aircraft and sensors do */
@@ -634,98 +618,27 @@ function init(root) {
         for (const k in W) W[k].el.classList.remove('active', 'tap');
     }
 
+    // The tour shows one thing, over and over: the Lawnmower pattern picked in the list and flown with the
+    // Fly Pattern switch. Every other control is there for the visitor to click.
+    const TOUR_PATTERN = FLIGHT.findIndex((p) => p.name === 'Lawnmower');
     async function tour() {
         for (;;) {
             reset();
-            chapter(0);
-            if (state.pos.distanceTo(HOME) > 0.05 || Math.abs(state.yaw) > 0.01) await moveTo(HOME, 2, 0);
-            // 1 Capture All
-            await wait(1.2);
-            await tap('capture');
-            show('capture requested');
-            picture(); fx.frontLidar = 3.8;
-            await release('capture');
-            await wait(4.5);
-
-            // 2 Start/Stop Recording, 3 Picture Rate
-            chapter(1);
-            await setSwitch('record', true);
-            fx.pictureEvery = val.rate * 0.1; fx.pictureNext = 0; fx.frontLidar = Infinity;
-            await moveTo(new THREE.Vector3(-6.5, HOVER, 1.5), 0.8);
-            await wait(1);
-            chapter(2);
-            await slide('rate', 4); fx.pictureEvery = val.rate * 0.1;
-            await moveTo(new THREE.Vector3(-4, HOVER, 1.5), 0.8, 70 * DEG);
-            await slide('rate', 25); fx.pictureEvery = val.rate * 0.1;
-            await moveTo(new THREE.Vector3(-4, HOVER, 3.5), 0.8, 0);
-            await wait(1);
-            await setSwitch('record', false);
-            fx.pictureEvery = 0; fx.frontLidar = 0;
-            await moveTo(HOME, 1.2);
-            clearHits();
-
-            // 4 Payload Lidar Record, 5 Gimbal Pattern
-            chapter(3);
-            await setSwitch('l3', true);
-            show('L3 recording + sweep');
-            fx.l3 = true; startGimbal(0, 1);
-            await moveTo(new THREE.Vector3(-4.5, HOVER + 0.6, 0), 0.6, -30 * DEG);
-            await wait(5);
-            chapter(4);
-            for (const [i, ts, secs] of [[1, 2, 9], [2, 2.5, 10], [3, 1.5, 8]]) {
-                await pickList('gimbal', i);
-                show(`Gimbal pattern: ${GIMBAL[i].name}`);
-                startGimbal(i, ts); speedBadge(ts);
-                await wait(secs);
-            }
-            speedBadge(1);
-            await setSwitch('l3', false);
-            fx.l3 = false; fx.gimbalSteps = null;
-            await moveTo(HOME, 1.2, 0);
-            await wait(1.5);
-            clearHits();
-
-            // 6 Flight Pattern + Fly Pattern
             chapter(5);
-            for (let i = 0; i < FLIGHT.length; i++) {
-                const pt = FLIGHT[i];
-                settingsFor(pt);
-                if (pt.corridor) await moveTo(CORRIDOR_START, 2.5, 0);   // the pilot puts it at the end of the aisle
-                await pickList('flight', i);
-                const { steps, msg, ts } = plan(pt);
-                await setSwitch('fly', true);
-                show(msg);
-                drawPath(pt.corridor ? null : steps); startTrail(); speedBadge(ts);
-                await flySteps(pt, steps, ts);
-                speedBadge(1); stopTrail();
-                show(`Pattern ${pt.name}: done, hovering`);
-                val.fly = false; refresh();                           // the switch flips back off
-                await wait(1.6);
-                drawPath(null); clearTrail();
-                if (pt.corridor) await moveTo(HOME, 2.5, 0);
-            }
-            showSettings(false);
-
-            // 7 Obstacle Assist
-            chapter(6);
-            await moveTo(ASSIST_START, 2, 0);
-            await pickList('assist', 1);
-            show('Obstacle assist: Watch only');
-            fx.sense = 1;
-            await approachWatch();
-            await wait(1.2); fx.sense = 1;
-            await moveTo(ASSIST_START, 1.5, 0);
-            await pickList('assist', 2);
-            show('Obstacle assist: On');
-            await approachOn();
-            await wait(1.8);
-            show('You took control - the assist waits until the obstacle is 2 m further away');
-            W.assist.el.classList.remove('active'); fx.sense = 1;
-            await moveTo(state.pos.clone().add(new THREE.Vector3(0, 0, 2.5)), 0.8);
-            await wait(2);
-            fx.sense = 0;
-            await moveTo(HOME, 2, 0);
-            await wait(2.5);
+            if (state.pos.distanceTo(HOME) > 0.05 || Math.abs(state.yaw) > 0.01) await moveTo(HOME, 2, 0);
+            await wait(1);
+            const pt = FLIGHT[TOUR_PATTERN];
+            settingsFor(pt);
+            await pickList('flight', TOUR_PATTERN);
+            const { steps, msg, ts } = plan(pt);
+            await setSwitch('fly', true);
+            show(msg);
+            drawPath(steps); startTrail(); speedBadge(ts);
+            await flySteps(pt, steps, ts);
+            speedBadge(1); stopTrail();
+            show(`Pattern ${pt.name}: done, hovering`);
+            val.fly = false; refresh();                               // the switch flips back off
+            await wait(3);
         }
     }
 
@@ -981,7 +894,6 @@ function init(root) {
     if (reduceMotion) {
         chapter(5);
         caption.querySelector('.fd-text').textContent = 'The Pilot 2 panel of the Manifold 3 app: capture, recording, picture rate, L3 lidar, gimbal and flight patterns, obstacle assist.';
-        caption.querySelector('.fd-dots').remove();
     } else {
         startTour();
     }
