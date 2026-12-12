@@ -171,8 +171,11 @@ function initScan(root, buf) {
         position.set(p2); intensity.set(i2);
     }
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    // no MSAA: on 2.6 M round points it multiplies the pixel work and barely shows
+    const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true });
+    const MAX_DPR = Math.min(window.devicePixelRatio, 1.5);
+    let dpr = MAX_DPR;
+    renderer.setPixelRatio(dpr);
     stage.prepend(renderer.domElement);
 
     const scene = new THREE.Scene();
@@ -262,6 +265,9 @@ function initScan(root, buf) {
             varying vec3 vColor; varying float vAlpha;
             uniform float scale; uniform float fade;
             void main() {
+                if (state < 0.01) {                           // not scanned yet (invisible anyway): skip it before the rasteriser
+                    gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vColor = vec3(0.0); vAlpha = 0.0; return;
+                }
                 vec4 mv = modelViewMatrix * vec4(position, 1.0);
                 gl_Position = projectionMatrix * mv;
                 float glow = clamp((state - 0.5) * 2.0, 0.0, 1.0);
@@ -448,7 +454,7 @@ function initScan(root, buf) {
         const { minX, minZ, BW, BH, start, order } = index;
         const b0x = Math.max(0, Math.floor((px - RANGE - minX) / BUCKET)), b1x = Math.min(BW - 1, Math.floor((px + RANGE - minX) / BUCKET));
         const b0z = Math.max(0, Math.floor((pz - RANGE - minZ) / BUCKET)), b1z = Math.min(BH - 1, Math.floor((pz + RANGE - minZ) / BUCKET));
-        const stride = 4, offset = frameNo++ % stride;      // check a quarter of the nearby points each frame
+        const stride = 5, offset = frameNo++ % stride;      // check a fifth of the nearby points each frame
         let lo = Infinity, hi = -1;                       // the range of points whose state changes this frame
         const rate = Math.min(1, RETURN_RATE * stride);
         for (let bz = b0z; bz <= b1z; bz++) {
@@ -582,11 +588,27 @@ function initScan(root, buf) {
         viewBox.append(b);
     });
     setView(reduceMotion ? 'Overview' : 'Follow');
+    // On a slow GPU, step the resolution down until it keeps up (checked over 2 s windows, only while on screen)
+    let winStart = -1, winFrames = 0, windows = 0;
+    function adaptResolution(now) {
+        if (winStart < 0) { winStart = now; winFrames = 0; return; }
+        winFrames++;
+        if (now - winStart < 2000) return;
+        const fps = winFrames * 1000 / (now - winStart);
+        winStart = now; winFrames = 0;
+        if (windows++ === 0) return;                              // the first window still has start-up work in it
+        if (fps < 40 && dpr > 0.75) {
+            dpr = Math.max(0.75, dpr - 0.25);
+            renderer.setPixelRatio(dpr);
+            resize();
+        }
+    }
     let last = performance.now();
     renderer.setAnimationLoop((now) => {
         const dt = Math.max(0, Math.min((now - last) / 1000, 0.05));   // rAF time can trail performance.now()
         last = now;
-        if (!visible) return;
+        if (!visible) { winStart = -1; return; }
+        adaptResolution(now);
         if (!reduceMotion) {
             if (fading > 0) {
                 fading -= dt;
