@@ -46,6 +46,17 @@ const GIMBAL_FOV_V = 26;
 const BASE_PITCH = -8;
 
 // File: uint32 count, then int16 x, y, z in millimetres per point, then uint8 intensity per point
+// Is this browser drawing WebGL on the CPU (no graphics chip)? Then the full cloud is far too heavy.
+function isSoftwareGL(gl) {
+    try {
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        const name = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+        return /swiftshader|basic render|llvmpipe|softpipe|software|\bwarp\b/i.test(name);
+    } catch (e) {
+        return false;
+    }
+}
+
 function parseCloud(buf) {
     const count = new DataView(buf).getUint32(0, true);
     const mm = new Int16Array(buf, 4, count * 3);
@@ -174,7 +185,10 @@ function initScan(root, buf) {
     // no MSAA: on 2.6 M round points it multiplies the pixel work and barely shows
     const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true });
     const MAX_DPR = Math.min(window.devicePixelRatio, 1.5);
-    let dpr = MAX_DPR;
+    // Light mode, for browsers drawing 3D without a graphics chip (software WebGL): a quarter of the points,
+    // drawn bigger, lower resolution and 20 fps. Chosen from the driver name, or later if it still can't keep up.
+    let light = isSoftwareGL(renderer.getContext());
+    let dpr = light ? Math.min(MAX_DPR, 0.75) : MAX_DPR;
     renderer.setPixelRatio(dpr);
     stage.prepend(renderer.domElement);
 
@@ -268,7 +282,7 @@ function initScan(root, buf) {
         vertexShader: `
             attribute float state; attribute vec3 color;
             varying vec3 vColor; varying float vAlpha;
-            uniform float scale; uniform float fade;
+            uniform float scale; uniform float fade; uniform float sizeMul;
             void main() {
                 if (state < 0.01) {                           // not scanned yet (invisible anyway): skip it before the rasteriser
                     gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vColor = vec3(0.0); vAlpha = 0.0; return;
@@ -276,7 +290,7 @@ function initScan(root, buf) {
                 vec4 mv = modelViewMatrix * vec4(position * 0.001, 1.0);
                 gl_Position = projectionMatrix * mv;
                 float glow = clamp((state - 0.5) * 2.0, 0.0, 1.0);
-                gl_PointSize = min(max(0.035 * scale / -mv.z, 1.0) * (1.0 + glow * 0.5), 7.0);   // ~3.5 cm points (the cloud is on a 3 cm grid), never under 1 px
+                gl_PointSize = min(max(0.035 * sizeMul * scale / -mv.z, 1.0) * (1.0 + glow * 0.5), 7.0 * sizeMul);   // ~3.5 cm points (the cloud is on a 3 cm grid), never under 1 px
                 vColor = mix(color, vec3(1.0), glow * 0.7);
                 vAlpha = state > 0.01 ? max(fade, glow) : 0.0;
             }`,
@@ -287,8 +301,16 @@ function initScan(root, buf) {
                 if (dot(p, p) > 0.25 || vAlpha < 0.01) discard;
                 gl_FragColor = vec4(vColor, vAlpha);
             }`,
-        uniforms: { scale: { value: 220 }, fade: { value: 1 } },
+        uniforms: { scale: { value: 220 }, fade: { value: 1 }, sizeMul: { value: 1 } },
     });
+    const LIGHT_STEP = 4;                                    // light mode draws every 4th point (evenly spread: points are bucket-ordered)
+    function useLight() {
+        const idx = new Uint32Array(Math.ceil(count / LIGHT_STEP));
+        for (let k = 0; k < idx.length; k++) idx[k] = k * LIGHT_STEP;
+        geo.setIndex(new THREE.BufferAttribute(idx, 1));
+        mat.uniforms.sizeMul.value = 1.7;
+    }
+    if (light) useLight();
     const cloudPoints = new THREE.Points(geo, mat);
     cloudPoints.frustumCulled = false;                        // its bounds would be in mm; it is always in view anyway
     scene.add(cloudPoints);
@@ -461,7 +483,9 @@ function initScan(root, buf) {
         const { minX, minZ, BW, BH, start, order } = index;
         const b0x = Math.max(0, Math.floor((px - RANGE - minX) / BUCKET)), b1x = Math.min(BW - 1, Math.floor((px + RANGE - minX) / BUCKET));
         const b0z = Math.max(0, Math.floor((pz - RANGE - minZ) / BUCKET)), b1z = Math.min(BH - 1, Math.floor((pz + RANGE - minZ) / BUCKET));
-        const stride = 5, offset = frameNo++ % stride;      // check a fifth of the nearby points each frame
+        // full: a fifth of the nearby points each frame; light: half of the drawn ones (only those can be seen)
+        const step = light ? LIGHT_STEP : 1, passes = light ? 2 : 5, stride = step * passes;
+        const offset = (frameNo++ % passes) * step;
         let lo = Infinity, hi = -1;                       // the range of points whose state changes this frame
         const rate = Math.min(1, RETURN_RATE * stride);
         for (let bz = b0z; bz <= b1z; bz++) {
@@ -476,7 +500,7 @@ function initScan(root, buf) {
                     if (Math.abs(rel) > halfH + Math.asin(Math.min(1, 0.75 * BUCKET / bd))) continue;
                 }
                 const b = bz * BW + bx;
-                for (let j = start[b] + offset; j < start[b + 1]; j += stride) {
+                for (let j = Math.ceil(start[b] / step) * step + offset; j < start[b + 1]; j += stride) {
                     const i = order[j];
                     if (state[i] > 200) continue;
                     const dx = position[i * 3] - px, dz = position[i * 3 + 2] - pz;
@@ -608,15 +632,18 @@ function initScan(root, buf) {
             dpr = Math.max(0.75, dpr - 0.25);
             renderer.setPixelRatio(dpr);
             resize();
+        } else if (fps < 15 && !light) {                          // already at the lowest resolution: switch to light mode
+            light = true; frameMs = 48;
+            useLight();
         }
     }
     // Drawn at most 30 times a second: half the GPU and main-thread work of 60, and the motion is slow anyway
     // (everything steps by the real time between draws, so speeds don't change)
-    const FRAME_MS = 30;
+    let frameMs = light ? 48 : 30;                            // 30 fps, 20 in light mode
     let last = performance.now();
     renderer.setAnimationLoop((now) => {
         if (!visible) { winStart = -1; last = now; return; }
-        if (now - last < FRAME_MS) return;
+        if (now - last < frameMs) return;
         const dt = Math.max(0, Math.min((now - last) / 1000, 0.05));   // rAF time can trail performance.now()
         last = now;
         adaptResolution(now);

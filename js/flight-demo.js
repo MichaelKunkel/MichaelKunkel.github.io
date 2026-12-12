@@ -303,19 +303,30 @@ function buildDrone() {
 /* ---------------------------------------------------------------------------------------------------------
  * The demo
  * ------------------------------------------------------------------------------------------------------- */
-function init(root) {
+// Is this browser drawing WebGL on the CPU (no graphics chip)? Then shadows and full resolution are too heavy.
+function isSoftwareGL(gl) {
+    try {
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        const name = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+        return /swiftshader|basic render|llvmpipe|softpipe|software|\bwarp\b/i.test(name);
+    } catch (e) {
+        return false;
+    }
+}
+
+function init(root, soft = false) {
     const stage = root.querySelector('.model-stage');
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
-    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+    const renderer = new THREE.WebGLRenderer({ antialias: !soft, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, soft ? 0.75 : 1.5));
+    renderer.shadowMap.enabled = !soft; renderer.shadowMap.type = THREE.PCFShadowMap;   // light mode: no shadows
     stage.prepend(renderer.domElement);
 
     const scene = new THREE.Scene();
     scene.add(new THREE.HemisphereLight(0xe6edf7, 0x4d463f, 1.6));
     const sun = new THREE.DirectionalLight(0xffffff, 1.8);
-    sun.position.set(7, 16, 9); sun.castShadow = true;
+    sun.position.set(7, 16, 9); sun.castShadow = !soft;
     sun.shadow.mapSize.set(1024, 1024);
     Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 13, bottom: -13, near: 1, far: 45 });
     sun.shadow.bias = -0.0005;
@@ -837,8 +848,9 @@ document.querySelectorAll('.flight-demo').forEach((root) => {
             const probe = document.createElement('canvas');
             const gl = probe.getContext('webgl2') || probe.getContext('webgl');
             if (!gl) throw new Error('no webgl');
+            const soft = isSoftwareGL(gl);
             gl.getExtension('WEBGL_lose_context')?.loseContext();
-            init(root);
+            init(root, soft);
         } catch (err) {
             console.error(err);
             if (status) status.hidden = false;
